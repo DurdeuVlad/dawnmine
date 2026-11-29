@@ -222,6 +222,28 @@
       ]
     },
     {
+      "block": "createnuclear:lead_ore",
+      "tier": "middle",
+      "weight": 2,
+      "max_vein_size": 2,
+      "requires_correct_tool": true,
+      "minimum_tested_tool": "minecraft:iron_pickaxe",
+      "native_drop_items": [
+        "createnuclear:raw_lead"
+      ]
+    },
+    {
+      "block": "createnuclear:deepslate_lead_ore",
+      "tier": "middle",
+      "weight": 2,
+      "max_vein_size": 2,
+      "requires_correct_tool": true,
+      "minimum_tested_tool": "minecraft:iron_pickaxe",
+      "native_drop_items": [
+        "createnuclear:raw_lead"
+      ]
+    },
+    {
       "block": "abyssal_decor:seabrass_ore",
       "tier": "middle",
       "weight": 1,
@@ -303,6 +325,28 @@
       "minimum_tested_tool": "minecraft:diamond_pickaxe",
       "native_drop_items": [
         "minecraft:ancient_debris"
+      ]
+    },
+    {
+      "block": "createnuclear:uranium_ore",
+      "tier": "chaos",
+      "weight": 1,
+      "max_vein_size": 1,
+      "requires_correct_tool": true,
+      "minimum_tested_tool": "minecraft:diamond_pickaxe",
+      "native_drop_items": [
+        "createnuclear:raw_uranium"
+      ]
+    },
+    {
+      "block": "createnuclear:deepslate_uranium_ore",
+      "tier": "chaos",
+      "weight": 1,
+      "max_vein_size": 1,
+      "requires_correct_tool": true,
+      "minimum_tested_tool": "minecraft:diamond_pickaxe",
+      "native_drop_items": [
+        "createnuclear:raw_uranium"
       ]
     },
     {

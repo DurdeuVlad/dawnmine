@@ -5,7 +5,7 @@ A standalone server-side NeoForge mod that gives every player on the server **on
 The mine is a large, connected, procedurally generated expedition inside its own dimension (`dawnmine:mine`), enclosed in a generated bedrock shell. All online players share the same daily run: they explore generated routes, mine the pack's real ores, fight depth-scaled Born in Chaos threats, and choose when to bank or push deeper. Checkpoints provide safe travel and private persistent **Foreman's Dispatch** storage; useful materials and gear persist across daily resets so later runs reach harder depths. The deepest content is tuned for coordinated teams.
 
 - **Shared run, one seed** — everyone descends the same mine; it is fully prepared before the first player enters.
-- **Deeper = richer + deadlier** — three regions (Upper Galleries → Middle Descent → Chaos Depths) with all 32 Rustic Craft 2 ore types, quartz + contained lava at depth, and bounded mine-only combat rewards.
+- **Deeper = richer + deadlier** — three regions (Upper Galleries → Middle Descent → Chaos Depths) with all 36 Rustic Craft 2 ore types, quartz + contained lava at depth, and bounded mine-only combat rewards.
 - **Daily 06:00 reset** — configurable time/timezone, occupant warnings, entry lock, evacuation with inventories, then exactly one new run.
 - **Fair play enforced server-side** — no PvP anywhere in the mine; no PvE in safe zones; only catalogued mine ores breakable; only allowed floor torches placed.
 - **Durable progression** — a pack-audited equipment/material graph where each upgrade solves a named earlier-depth problem.
