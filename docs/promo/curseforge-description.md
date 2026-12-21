@@ -40,7 +40,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 - **Touches nothing else.** Everything lives in the `dawnmine:mine` dimension. The overworld, spawn and your other dimensions are never edited, and the mod never builds overworld blocks.
 - **Guided setup.** `/dawnmine setup guide` marks each step `[done]`, `[next]` or `[todo]` and names the exact command to run.
 - **Self-healing.** If a boot interrupts setup or a reset halts, `/dawnmine recover check` explains it and `/dawnmine recover repair` fixes only mine-owned state.
-- **Config with bounds.** `/dawnmine config get|set` or `world/serverconfig/dawnmine-server.toml`, validated on every change.
+- **Config with bounds.** `/dawnmine config get` or `set` or `world/serverconfig/dawnmine-server.toml`, validated on every change.
 
 | Command | Who | What it does |
 | --- | --- | --- |
@@ -51,9 +51,9 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 | `/dawnmine status` | anyone | Today's run, entry state and the next reset |
 | `/dawnmine setup guide` | op 2 | Step-by-step setup with the next command to run |
 | `/dawnmine teleporter bind <x> <y> <z>` | op 2 | Make an overworld lodestone the way in |
-| `/dawnmine reset status\|now\|retry` | op 2 | Inspect or run the daily reset |
-| `/dawnmine config get\|set` | op 2 | Read or change config with validation |
-| `/dawnmine recover check\|repair` | op 2 | Diagnose and repair mine-owned state |
+| `/dawnmine reset status`, `now` or `retry` | op 2 | Inspect or run the daily reset |
+| `/dawnmine config get` or `set` | op 2 | Read or change config with validation |
+| `/dawnmine recover check` or `repair` | op 2 | Diagnose and repair mine-owned state |
 
 ## Setup
 
