@@ -1,0 +1,97 @@
+[
+ {
+  "file": "01-hub.jpg",
+  "title": "A mining camp at the entrance",
+  "description": "The hub is a timbered cavern. Players arrive facing the Mine Gate, with signs to the mine, the Surface Lift and the Foreman's Dispatch."
+ },
+ {
+  "file": "02-upper.jpg",
+  "title": "One mine for the whole server",
+  "description": "Every player explores the same mine on the same day. Meet, race and team up underground."
+ },
+ {
+  "file": "03-middle.jpg",
+  "title": "Deeper means richer",
+  "description": "Below the Upper Galleries, the Middle Descent turns to deepslate, with redstone, gold and gem ores in the walls."
+ },
+ {
+  "file": "04-chaos.jpg",
+  "title": "Chaos Depths",
+  "description": "Blackstone halls with quartz and the rarest modded ores. This is where teams come to push."
+ },
+ {
+  "file": "05-nether.jpg",
+  "title": "A nether layer at the bottom",
+  "description": "The fourth and deepest layer swaps stone for netherrack and basalt."
+ },
+ {
+  "file": "06-descent.jpg",
+  "title": "Descend layer by layer",
+  "description": "Each layer connects to the next through a main descent. How far you go is your call."
+ },
+ {
+  "file": "07-ores.jpg",
+  "title": "36 ore types from your pack",
+  "description": "Built against the Rustic Craft 2 pack: every ore it ships, vanilla and modded, is placed by depth and rarity."
+ },
+ {
+  "file": "08-mobs.jpg",
+  "title": "Mobs level up with depth",
+  "description": "Leveled nametags show the threat at a glance. Deeper mobs get up to double health, double damage and 40% more speed."
+ },
+ {
+  "file": "09-loot.jpg",
+  "title": "Guarded vaults",
+  "description": "Gold-trimmed vault chests sit behind higher-level guards. Ordinary crates and barrels are scattered along the routes."
+ },
+ {
+  "file": "10-checkpoints.jpg",
+  "title": "Checkpoints at every staircase",
+  "description": "Each stair foot below the Upper Galleries is a station. The first player to step on it opens it for everyone. /dawnmine checkpoints lists them."
+ },
+ {
+  "file": "11-structures.jpg",
+  "title": "Mineshafts built into the mine",
+  "description": "Every run fits vanilla mineshafts, and structures from mods you install, onto open cave floors. Their chests use that layer's loot."
+ },
+ {
+  "file": "12-mineshaft.jpg",
+  "title": "Mineshafts and timber",
+  "description": "Rail tunnels, timber supports and foreman's offices break up the caves."
+ },
+ {
+  "file": "13-mine-gate.jpg",
+  "title": "The Mine Gate",
+  "description": "A timber portal with a rail line and a rising-sun crest of raw gold and copper marks the way into today's mine."
+ },
+ {
+  "file": "14-hub-overview.jpg",
+  "title": "The hub from above",
+  "description": "Rock walls, spruce frames, roof trusses and hanging lanterns around a central arrival pad."
+ },
+ {
+  "file": "15-lift.jpg",
+  "title": "The Surface Lift",
+  "description": "Right-click the lodestone in the iron cage to go back to the overworld with everything you carry."
+ },
+ {
+  "file": "16-dispatch.jpg",
+  "title": "Foreman's Dispatch",
+  "description": "Private storage for each player. Open it at the hub booth, at any checkpoint or at the surface depot. It survives every reset."
+ },
+ {
+  "file": "17-depth-board.jpg",
+  "title": "The Depth Board",
+  "description": "A swatch and a sign for each of the four layers shows players what waits below before they head down."
+ },
+ {
+  "file": "18-teleporter.jpg",
+  "title": "Enter from a lodestone",
+  "description": "Staff bind one overworld lodestone with a single command. Players right-click it and arrive in the mine."
+ },
+ {
+  "file": "19-setup.jpg",
+  "title": "Guided setup",
+  "description": "/dawnmine setup guide marks each step done, next or todo and names the exact command to run."
+ }
+]
