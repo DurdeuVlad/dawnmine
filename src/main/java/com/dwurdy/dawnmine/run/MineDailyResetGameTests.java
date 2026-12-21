@@ -254,6 +254,46 @@ public final class MineDailyResetGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = "m7_reset_schedule_change", timeoutTicks = 200)
+    public static void changingTheResetTimeNeverResetsImmediately(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MineDailyReset reset = MineDailyReset.get(level.getServer());
+        MineRunData data = MineManager.get(level.getServer()).data();
+        SavedResetState prior = SavedResetState.capture(data);
+        String priorSchedule = data.resetSchedule();
+        java.time.ZoneId zone = DawnmineConfig.resetZoneId();
+        ZonedDateTime noon = ZonedDateTime.of(TEST_DAY, LocalTime.of(12, 0), zone);
+        try {
+            // Today's 06:00 reset already ran under the old schedule.
+            data.completeDailyReset(ResetSchedule.key(ZonedDateTime.of(TEST_DAY, LocalTime.of(6, 0), zone)));
+            data.markStatus(RunStatus.READY);
+            reset.evaluate(noon, 6, 0);
+            helper.assertFalse(data.resetInProgress(), "an unchanged, consumed schedule reset");
+
+            // Moved to an hour that already passed today: no instant reset.
+            reset.evaluate(noon, 9, 0);
+            helper.assertFalse(data.resetInProgress(),
+                    "moving the reset to an hour that already passed reset immediately, unwarned");
+            helper.assertValueEqual(data.lastResetDue(),
+                    ResetSchedule.key(ZonedDateTime.of(TEST_DAY, LocalTime.of(9, 0), zone)),
+                    "the passed occurrence was not consumed");
+
+            // Moved later than now: yesterday's 18:00 is not a reason to reset either.
+            reset.evaluate(noon, 18, 0);
+            helper.assertFalse(data.resetInProgress(),
+                    "moving the reset later in the day reset immediately");
+
+            // The next real occurrence under the new schedule still fires.
+            reset.evaluate(ZonedDateTime.of(TEST_DAY, LocalTime.of(18, 0), zone), 18, 0);
+            helper.assertTrue(data.resetInProgress(),
+                    "the next occurrence under the new schedule did not start a reset");
+        } finally {
+            prior.restore(data);
+            data.noteResetSchedule(priorSchedule);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "m7_reset_downtime", timeoutTicks = 1200)
     public static void downtimeCatchUpRunsExactlyOneReset(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();

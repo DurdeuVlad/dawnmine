@@ -46,7 +46,8 @@ public final class CaveTerrain {
 
     /** The landmark plan for a stack with every palette entry resolved once. */
     private record Marks(Landmarks plan, BlockState[] states, com.dwurdy.dawnmine.cave.EncounterSites sites,
-                         com.dwurdy.dawnmine.cave.LootSites loot) { }
+                         com.dwurdy.dawnmine.cave.LootSites loot,
+                         com.dwurdy.dawnmine.cave.CheckpointSites checkpoints, BlockState[] checkpointStates) { }
 
     private static final java.util.IdentityHashMap<CaveStack, CompletableFuture<Marks>> MARK_PLANS =
             new java.util.IdentityHashMap<>();
@@ -81,8 +82,16 @@ public final class CaveTerrain {
                             net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(),
                             plan.palette().get(i), false).blockState();
                 }
+                com.dwurdy.dawnmine.cave.CheckpointSites checkpoints =
+                        com.dwurdy.dawnmine.cave.CheckpointSites.plan(stack);
+                BlockState[] checkpointStates = new BlockState[checkpoints.palette().size()];
+                for (int i = 0; i < checkpointStates.length; i++) {
+                    checkpointStates[i] = net.minecraft.commands.arguments.blocks.BlockStateParser.parseForBlock(
+                            net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(),
+                            checkpoints.palette().get(i), false).blockState();
+                }
                 future.complete(new Marks(plan, states, com.dwurdy.dawnmine.cave.EncounterSites.plan(stack, plan, seed),
-                        com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed)));
+                        com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed), checkpoints, checkpointStates));
             } catch (Throwable t) {
                 LOGGER.error("[dawnmine] landmark planning failed for seed {}", seed, t);
                 future.completeExceptionally(t);
@@ -111,6 +120,25 @@ public final class CaveTerrain {
             return null;
         }
         return marksFuture.join().sites();
+    }
+
+    /** Checkpoint stations of the run, or null while its stack is still being planned (never blocks). */
+    public static com.dwurdy.dawnmine.cave.CheckpointSites checkpointsIfReady(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> stackFuture;
+        synchronized (CACHE) {
+            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
+            return null;
+        }
+        CompletableFuture<Marks> marksFuture;
+        synchronized (MARK_PLANS) {
+            marksFuture = MARK_PLANS.get(stackFuture.join());
+        }
+        if (marksFuture == null || !marksFuture.isDone() || marksFuture.isCompletedExceptionally()) {
+            return null;
+        }
+        return marksFuture.join().checkpoints();
     }
 
     /** Loot sites of the run, or null while its stack and landmarks are still being planned. */
@@ -353,6 +381,13 @@ public final class CaveTerrain {
                         placeLootContainer(chunk, pos.set(x, loot.y(), z), loot);
                     }
                 }
+                // Checkpoint pads go last so no ore, landmark or loot write can break one.
+                int[] station = marks.checkpoints().columns().get(CaveStack.key(x, z));
+                if (station != null) {
+                    for (int i = 0; i < station.length; i += 2) {
+                        chunk.setBlockState(pos.set(x, station[i], z), marks.checkpointStates()[station[i + 1]], false);
+                    }
+                }
             }
         }
     }
@@ -381,7 +416,8 @@ public final class CaveTerrain {
         int[] markYs = marks.plan().columns().get(CaveStack.key(x, z));
         Integer dropperFloor = stack.dropperLandingFloor(x, z);
         List<CaveStack.StairTread> treads = stack.stairTreadsAt(x, z);
-        boolean any = stack.tubeSpans(x, z) != null || oreYs != null || markYs != null
+        int[] stationYs = marks.checkpoints().columns().get(CaveStack.key(x, z));
+        boolean any = stack.tubeSpans(x, z) != null || oreYs != null || markYs != null || stationYs != null
                 || dropperFloor != null || !treads.isEmpty();
         for (int layer = 0; layer < stack.layers() && !any; layer++) {
             any = stack.sheet(layer).isOpen(x, z);
@@ -439,6 +475,13 @@ public final class CaveTerrain {
             for (int i = 0; i < markYs.length; i += 2) {
                 if (markYs[i] >= minY && markYs[i] < minY + height) {
                     states[markYs[i] - minY] = marks.states()[markYs[i + 1]];
+                }
+            }
+        }
+        if (stationYs != null) {
+            for (int i = 0; i < stationYs.length; i += 2) {
+                if (stationYs[i] >= minY && stationYs[i] < minY + height) {
+                    states[stationYs[i] - minY] = marks.checkpointStates()[stationYs[i + 1]];
                 }
             }
         }

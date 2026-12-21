@@ -121,6 +121,20 @@ public class MineRunData extends SavedData {
     private int resetAttempts = 0;
     /** Last scheduled occurrence whose reset completed (idempotency dedupe). */
     private String lastResetDue = "";
+    /** The reset schedule ("HH:mm@zone") the scheduler last evaluated under.
+     * When an admin changes the schedule, the occurrence the new schedule
+     * places earlier is consumed instead of firing an instant, unwarned
+     * reset. Empty until the first evaluation. */
+    private String resetSchedule = "";
+    /** Run id whose whole-shell pregeneration has finished. Lets a restarted
+     * server reopen entry at once instead of re-requesting every column
+     * (about 2.5 minutes) while status already reads 100%. */
+    private String pregenCompleteRunId = "";
+    /** Run id whose optional structures (structureSites) have been placed, even if none fit. */
+    private String structuresPlacedRunId = "";
+    /** A run whose terrain was generated before checkpoint pads and optional structures existed
+     * (a save from an older version): neither is added to it; the next run gets both. */
+    private String legacyTerrainRunId = "";
 
     public record ReturnPoint(ResourceKey<Level> dimension, double x, double y, double z, float yaw, float pitch) {}
     public record SafeZone(ResourceLocation id, String runId, OwnedVolume volume) {
@@ -278,6 +292,10 @@ public class MineRunData extends SavedData {
         tag.putInt("resetCursor", resetCursor);
         tag.putInt("resetAttempts", resetAttempts);
         tag.putString("lastResetDue", lastResetDue);
+        tag.putString("resetSchedule", resetSchedule);
+        tag.putString("pregenCompleteRunId", pregenCompleteRunId);
+        tag.putString("structuresPlacedRunId", structuresPlacedRunId);
+        tag.putString("legacyTerrainRunId", legacyTerrainRunId);
         return tag;
     }
 
@@ -340,6 +358,10 @@ public class MineRunData extends SavedData {
         resetCursor = restored.resetCursor;
         resetAttempts = restored.resetAttempts;
         lastResetDue = restored.lastResetDue;
+        resetSchedule = restored.resetSchedule;
+        pregenCompleteRunId = restored.pregenCompleteRunId;
+        structuresPlacedRunId = restored.structuresPlacedRunId;
+        legacyTerrainRunId = restored.legacyTerrainRunId;
         setDirty();
     }
 
@@ -723,6 +745,17 @@ public class MineRunData extends SavedData {
         resetCursor = Math.max(0, tag.getInt("resetCursor"));
         resetAttempts = Math.max(0, tag.getInt("resetAttempts"));
         lastResetDue = tag.getString("lastResetDue");
+        resetSchedule = tag.getString("resetSchedule");
+        pregenCompleteRunId = tag.getString("pregenCompleteRunId");
+        structuresPlacedRunId = tag.getString("structuresPlacedRunId");
+        legacyTerrainRunId = tag.getString("legacyTerrainRunId");
+        if (!tag.contains("structuresPlacedRunId")) {
+            // Saved by a version without these features: the live run's chunks already exist, so
+            // writing structures into it now could bury players and items, and its stair feet
+            // have no pads. Leave this run as it is; the next run gets both.
+            structuresPlacedRunId = runId;
+            legacyTerrainRunId = runId;
+        }
         if (phase == ResetPhase.NONE) {
             resetDue = "";
             resetCursor = 0;
@@ -996,7 +1029,8 @@ public class MineRunData extends SavedData {
                                              BlockPos arrival, OwnedVolume safeVolume) {
         if (runId.isBlank() || !isValidCheckpointId(id) || arrival == null
                 || label == null || label.length() > MAX_CHECKPOINT_LABEL_LENGTH
-                || !("upper".equals(region) || "middle".equals(region) || "chaos".equals(region))
+                || !("upper".equals(region) || "middle".equals(region) || "chaos".equals(region)
+                        || "nether".equals(region))
                 || depth < 0 || depth > 4096 || !isWellFormed(safeVolume)
                 || !safeVolume.dimension().equals(MineManager.MINE_DIMENSION)
                 || !safeVolume.contains(arrival) || !isOwned(safeVolume)
@@ -1417,6 +1451,44 @@ public class MineRunData extends SavedData {
 
     /** The scheduled occurrence whose reset last completed, or empty. */
     public String lastResetDue() { return lastResetDue; }
+
+    public String resetSchedule() { return resetSchedule; }
+
+    void noteResetSchedule(String schedule) {
+        if (!schedule.equals(resetSchedule)) {
+            resetSchedule = schedule;
+            setDirty();
+        }
+    }
+
+    /** True once the current run's whole shell has been pregenerated. */
+    public boolean pregenCompleteForCurrentRun() {
+        return !runId.isEmpty() && runId.equals(pregenCompleteRunId);
+    }
+
+    public void markPregenComplete() {
+        if (!runId.isEmpty() && !runId.equals(pregenCompleteRunId)) {
+            pregenCompleteRunId = runId;
+            setDirty();
+        }
+    }
+
+    /** True once the current run's optional structures have been placed (or tried). */
+    public boolean structuresPlacedForCurrentRun() {
+        return !runId.isEmpty() && runId.equals(structuresPlacedRunId);
+    }
+
+    /** True when the current run's terrain predates checkpoint pads (see legacyTerrainRunId). */
+    public boolean legacyTerrainRun() {
+        return !runId.isEmpty() && runId.equals(legacyTerrainRunId);
+    }
+
+    public void markStructuresPlaced() {
+        if (!runId.isEmpty() && !runId.equals(structuresPlacedRunId)) {
+            structuresPlacedRunId = runId;
+            setDirty();
+        }
+    }
 
     public boolean resetInProgress() {
         return resetPhase() != ResetPhase.NONE;

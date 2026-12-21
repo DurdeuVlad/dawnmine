@@ -160,12 +160,37 @@ public final class MineDailyReset {
         if (data.hasUnsupportedSchema() || data.resetInProgress()) {
             return;
         }
-        int hour = DawnmineConfig.resetHour();
-        int minute = DawnmineConfig.resetMinute();
+        evaluate(now, DawnmineConfig.resetHour(), DawnmineConfig.resetMinute());
+    }
+
+    /** {@link #evaluate(ZonedDateTime)} with an explicit schedule, so tests can
+     * change the schedule between evaluations without touching the config. */
+    public synchronized void evaluate(ZonedDateTime now, int hour, int minute) {
+        MineRunData data = manager.data();
+        if (data.hasUnsupportedSchema() || data.resetInProgress()) {
+            return;
+        }
         maybeWarn(now, ResetSchedule.nextOccurrence(now, hour, minute));
         ZonedDateTime due = ResetSchedule.lastOccurrence(now, hour, minute);
         String dueKey = ResetSchedule.key(due);
+        String schedule = ResetSchedule.signature(hour, minute, now.getZone());
+        String previousSchedule = data.resetSchedule();
+        data.noteResetSchedule(schedule);
         if (dueKey.equals(data.lastResetDue())) {
+            return;
+        }
+        if (!previousSchedule.isEmpty() && !previousSchedule.equals(schedule)) {
+            // The admin moved the reset time. The occurrence the new schedule
+            // puts in the past was never announced and nobody was warned, so
+            // it is consumed; the next reset is the next real occurrence,
+            // with its normal warnings.
+            data.noteResetDueConsumed(dueKey);
+            MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+                    "Reset schedule changed to " + schedule + "; the next reset is "
+                            + ResetSchedule.key(ResetSchedule.nextOccurrence(now, hour, minute))
+                            + " (no reset now).");
+            LOGGER.info("[dawnmine] Reset schedule changed {} -> {}; consumed {} instead of resetting now.",
+                    previousSchedule, schedule, dueKey);
             return;
         }
         switch (data.status()) {

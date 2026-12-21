@@ -264,7 +264,7 @@ public final class MineEncounterManager {
         var sites = com.dwurdy.dawnmine.generation.CaveTerrain.sitesIfReady(data.seed(), shell);
         List<String> lines = new ArrayList<>();
         lines.add("Encounter sites planned: " + (sites == null ? "not ready" : String.valueOf(sites.sites().size())));
-        for (String region : List.of("upper", "middle", "chaos")) {
+        for (String region : List.of("upper", "middle", "chaos", "nether")) {
             long mobs = data.mineEntities().stream()
                     .filter(o -> o.runId().equals(data.runId()) && o.region().equals(region)).count();
             long claimed = sites == null ? 0 : sites.sites().stream()

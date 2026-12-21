@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.teleporter;
 
+import com.dwurdy.dawnmine.cave.CheckpointSites;
 import com.dwurdy.dawnmine.dispatch.DispatchManager;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.RunStatus;
@@ -66,7 +67,7 @@ public final class TeleporterManager {
         PREPARING, DENIED, FAILED, OFFHAND_CANCELLED
     }
 
-    private enum Console { SURFACE_TELEPORTER, HUB_RETURN, HUB_DISPATCH }
+    private enum Console { SURFACE_TELEPORTER, HUB_RETURN, HUB_DISPATCH, CHECKPOINT_RETURN, CHECKPOINT_DISPATCH }
 
     /** Which generated/bound console this block is, in the player's real
      * level, or null. Never trusts a caller-supplied state. */
@@ -90,11 +91,31 @@ public final class TeleporterManager {
                 && pos.getZ() == HubLayout.DISPATCH_CONSOLE.z()) {
             return Console.HUB_DISPATCH;
         }
+        if (level.dimension().equals(MineManager.MINE_DIMENSION)
+                && (actual.is(Blocks.LODESTONE) || actual.is(Blocks.BARREL))) {
+            CheckpointSites.Site site = checkpointAt(player, pos);
+            if (site != null) {
+                return actual.is(Blocks.BARREL) ? Console.CHECKPOINT_DISPATCH : Console.CHECKPOINT_RETURN;
+            }
+        }
         if (level.dimension().equals(Level.OVERWORLD) && actual.is(Blocks.LODESTONE)) {
             TeleporterData.Binding binding = TeleporterData.get(player.getServer()).binding();
             if (binding != null && pos.equals(binding.lodestone())) {
                 return Console.SURFACE_TELEPORTER;
             }
+        }
+        return null;
+    }
+
+    /** The planned checkpoint whose barrel or lodestone stands at {@code pos}, or null. */
+    private static CheckpointSites.Site checkpointAt(ServerPlayer player, BlockPos pos) {
+        CheckpointSites sites = MineManager.get(player.getServer()).plannedCheckpoints();
+        if (sites == null) return null;
+        CheckpointSites.Site site = sites.padAt(pos.getX(), pos.getY(), pos.getZ());
+        if (site == null) return null;
+        if (site.isDispatch(pos.getX(), pos.getY(), pos.getZ())
+                || site.isReturn(pos.getX(), pos.getY(), pos.getZ())) {
+            return site;
         }
         return null;
     }
@@ -116,7 +137,7 @@ public final class TeleporterManager {
         // Off-hand clicks on the hub barrel cancel the vanilla UI but never
         // trigger the custom Dispatch action.
         if (hand != InteractionHand.MAIN_HAND) {
-            return console == Console.HUB_DISPATCH
+            return console == Console.HUB_DISPATCH || console == Console.CHECKPOINT_DISPATCH
                     ? Result.OFFHAND_CANCELLED : Result.NOT_A_CONSOLE;
         }
         MineManager manager = MineManager.get(player.getServer());
@@ -140,6 +161,44 @@ public final class TeleporterManager {
                 if (!manager.preparationComplete()
                         || manager.data().status() != RunStatus.READY) {
                     return Result.PREPARING;
+                }
+                if (!consumeCooldown(player)) {
+                    return Result.ON_COOLDOWN;
+                }
+                boolean opened = DispatchManager.get(player.getServer()).open(player);
+                if (!opened) {
+                    refundCooldown(player);
+                    return Result.FAILED;
+                }
+                return Result.DISPATCH_OPENED;
+            }
+            case CHECKPOINT_RETURN -> {
+                // Same emergency escape as the hub console: always allowed.
+                CheckpointSites.Site site = checkpointAt(player, pos);
+                if (site != null) manager.discoverCheckpoint(player, site);
+                if (!consumeCooldown(player)) {
+                    return Result.ON_COOLDOWN;
+                }
+                MineManager.LeaveResult result = manager.leave(player);
+                if (result == MineManager.LeaveResult.LEFT) {
+                    player.sendSystemMessage(Component.literal(
+                            "Teleporter engaged - returning to the surface."));
+                    return Result.LEFT;
+                }
+                refundCooldown(player);
+                return Result.FAILED;
+            }
+            case CHECKPOINT_DISPATCH -> {
+                if (!manager.preparationComplete()
+                        || manager.data().status() != RunStatus.READY) {
+                    return Result.PREPARING;
+                }
+                CheckpointSites.Site site = checkpointAt(player, pos);
+                if (site != null) manager.discoverCheckpoint(player, site);
+                if (site == null || !site.onPad(player.getBlockX(), player.getBlockY(), player.getBlockZ())) {
+                    player.sendSystemMessage(Component.literal(
+                            "Step onto the checkpoint pad to open your Dispatch."));
+                    return Result.DENIED;
                 }
                 if (!consumeCooldown(player)) {
                     return Result.ON_COOLDOWN;
@@ -257,7 +316,7 @@ public final class TeleporterManager {
         if (hand != InteractionHand.MAIN_HAND) {
             // Cancel only the vanilla interaction for the hub barrel; other
             // consoles ignore off-hand clicks entirely.
-            if (console == Console.HUB_DISPATCH) {
+            if (console == Console.HUB_DISPATCH || console == Console.CHECKPOINT_DISPATCH) {
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.SUCCESS);
             }

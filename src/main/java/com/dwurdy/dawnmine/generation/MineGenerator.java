@@ -338,6 +338,30 @@ public final class MineGenerator {
         return preparation().complete() && pregenComplete;
     }
 
+    /** Share of the shell's chunk columns pregenerated for the active run,
+     * 0..100; 100 only once pregeneration has actually finished. */
+    public synchronized int pregenPercent() {
+        if (pregenComplete) {
+            return 100;
+        }
+        int total = (pregenMaxX - pregenMinX + 1) * (pregenMaxZ - pregenMinZ + 1);
+        if (total <= 0) {
+            return 0;
+        }
+        return (int) Math.min(99, 100L * pregenCompletedCount / total);
+    }
+
+    /** One honest percentage for players: segments and terrain pregen weigh
+     * equally, and it never reads 100 until entry actually opens. */
+    public synchronized int preparationPercent() {
+        if (preparationComplete()) {
+            return 100;
+        }
+        PreparationPlan.Progress prep = preparation();
+        int segments = prep.expected() > 0 ? prep.percent() : 0;
+        return Math.min(99, (segments + pregenPercent()) / 2);
+    }
+
     /** Readiness is checked outside the tick loop too (entry gating), so the
      * plan may need to be computed before the first generator tick. */
     private boolean ensureTopologyForReadiness(MineRunData data) {
@@ -604,6 +628,16 @@ public final class MineGenerator {
         }
         pregenScanX = pregenMinX;
         pregenScanZ = pregenMinZ;
+        if (data.pregenCompleteForCurrentRun()) {
+            // This run's shell was fully generated before a restart: every
+            // column is on disk, so entry reopens at once instead of
+            // re-requesting all of them first.
+            pregenScanX = pregenMaxX + 1;
+            pregenComplete = true;
+            pregenCompletionLogged = true;
+            LOGGER.info("[dawnmine] Region pregen already complete for run {}; entry is not held.",
+                    data.runId());
+        }
     }
 
     /** Issues bounded async FULL-chunk loads for every shell column not yet
@@ -664,6 +698,7 @@ public final class MineGenerator {
         }
         if (pregenScanX > pregenMaxX && pregenPriority.isEmpty() && pregenRequests.isEmpty()) {
             pregenComplete = true;
+            manager.data().markPregenComplete();
             if (!pregenCompletionLogged) {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",
@@ -773,6 +808,24 @@ public final class MineGenerator {
             long elapsedMs = (System.nanoTime() - prepStartedNanos) / 1_000_000L;
             LOGGER.info("[dawnmine] Run {} preparation complete: {} segments generated in {} ms.",
                     data.runId(), expectedSegments.size(), elapsedMs);
+        }
+        if (!data.structuresPlacedForCurrentRun()) {
+            // Once per run, as entry opens; the receipt is written first so a failure never retries every tick.
+            data.markStructuresPlaced();
+            ServerLevel mine = manager.mineLevel();
+            try {
+                long started = System.nanoTime();
+                int placed = mine != null && mine.getChunkSource().getGenerator()
+                        instanceof RunSeedNoiseLevelSource noise
+                        ? MineMineshaftPlacer.place(server, mine, data,
+                                CaveTerrain.stack(data.seed(), noise.shellRadiusChunks()))
+                        : 0;
+                LOGGER.info("[dawnmine] Run {} optional structures: {} placed in {} ms.", data.runId(), placed,
+                        (System.nanoTime() - started) / 1_000_000L);
+            } catch (RuntimeException e) {
+                LOGGER.error("[dawnmine] Optional structure placement failed for run {} (non-fatal).",
+                        data.runId(), e);
+            }
         }
     }
 

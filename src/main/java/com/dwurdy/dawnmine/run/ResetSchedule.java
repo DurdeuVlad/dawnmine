@@ -39,6 +39,11 @@ public final class ResetSchedule {
                 : ZonedDateTime.of(now.toLocalDate().plusDays(1), time, now.getZone());
     }
 
+    /** Stable identity of a schedule, e.g. "06:00@Etc/UTC". */
+    public static String signature(int hour, int minute, java.time.ZoneId zone) {
+        return String.format(java.util.Locale.ROOT, "%02d:%02d@%s", hour, minute, zone.getId());
+    }
+
     /** Stable dedupe key for one scheduled occurrence: its local wall time.
      * Two different scheduled instants never share a key for a fixed schedule;
      * a schedule edit legitimately produces a new key. */

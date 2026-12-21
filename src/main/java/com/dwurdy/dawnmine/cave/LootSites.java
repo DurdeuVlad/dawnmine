@@ -72,6 +72,7 @@ public final class LootSites {
 
     public static LootSites plan(CaveStack stack, Landmarks landmarks, long seed) {
         LootSites out = new LootSites();
+        CheckpointSites stations = CheckpointSites.plan(stack);
         for (int layer = 0; layer < stack.layers(); layer++) {
             CaveSheet sheet = stack.sheet(layer);
             for (int cz = Math.floorDiv(sheet.minZ(), CELL); cz <= Math.floorDiv(sheet.maxZ(), CELL); cz++) {
@@ -84,7 +85,7 @@ public final class LootSites {
                     for (int attempt = 0; attempt < 25; attempt++) {
                         int x = cx * CELL + rng.nextInt(CELL);
                         int z = cz * CELL + rng.nextInt(CELL);
-                        if (sheet.isOpen(x, z) && sheet.heightAt(x, z) >= 3
+                        if (sheet.isOpen(x, z) && sheet.heightAt(x, z) >= 3 && !stations.near(layer, x, z, CheckpointSites.CLEARANCE)
                                 && Math.abs(x) + Math.abs(z) >= HUB_CLEARANCE && !Rock.protectedColumn(x, z)
                                 && !insideAnyLandmark(landmarks, layer, x, z)
                                 && !out.byColumn.containsKey(columnKey(layer, x, z))) {

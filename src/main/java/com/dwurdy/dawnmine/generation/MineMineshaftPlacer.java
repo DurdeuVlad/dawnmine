@@ -1,14 +1,10 @@
 package com.dwurdy.dawnmine.generation;
 
+import com.dwurdy.dawnmine.cave.CavePlanner;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.run.MineRunData;
 import com.dwurdy.dawnmine.topology.HubLayout;
-import com.dwurdy.dawnmine.topology.TopoEdge;
-import com.dwurdy.dawnmine.topology.TopoNode;
-import com.dwurdy.dawnmine.topology.TopoPos;
-import com.dwurdy.dawnmine.topology.TopologyPlan;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -18,7 +14,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -26,13 +21,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Places real vanilla mineshaft structures into the run's cave world.
- * Sites are sampled deterministically from the run seed and the run's
- * own topology (so shafts sit inside the adventure space), while the
- * shaft layout itself is seeded by the run seed, making shafts differ
- * per run. Natural placement stays off: the dawnmine biome is not in
- * any structure tag, so every shaft here is deliberate and bounded.
- * Placement is best-effort scenery - failures are skipped, never fatal.
+ * Places the configured optional structures (vanilla mineshafts and any mod's underground
+ * structures, see {@code structureSites}) into the run's caves. Sites are drawn from the run seed
+ * on open cave floors of each layer, so every run gets a different set and every structure opens
+ * onto a cave a player can walk into. Natural placement stays off: the dawnmine biome is in no
+ * structure tag, so every structure here is deliberate and bounded. Placement is best-effort
+ * scenery: a structure that does not fit is skipped, never fatal, and the daily reset clears it
+ * with the rest of the terrain.
  */
 public final class MineMineshaftPlacer {
     private static final Logger LOGGER = LoggerFactory.getLogger("dawnmine");
@@ -42,10 +37,6 @@ public final class MineMineshaftPlacer {
     /** Every placed structure must live fully below this Y - the run must
      * feel deep underground; nothing is allowed into the roof band. */
     private static final int DEEP_CEILING_Y = 64;
-    /** Corridor keep-out margin: passage halfwidth reaches 6 blocks, so a
-     * structure box must stay at least this clear of every centerline
-     * cell to guarantee it cannot hollow the walkable volume. */
-    private static final int CORRIDOR_MARGIN = 8;
     private static final long SITE_SALT = 0x4D53484654L; // "MSHFT"
 
     /** Structures deliberately placed per run: vanilla mineshafts plus
@@ -75,14 +66,29 @@ public final class MineMineshaftPlacer {
 
     private MineMineshaftPlacer() { }
 
-    public static int place(MinecraftServer server, ServerLevel mine,
-                            MineRunData data, TopologyPlan topology) {
+    /** Placement attempts per configured entry; each is one cheap structure evaluation. */
+    private static final int ATTEMPTS_PER_SPEC = 64;
+    /** Kept clear around every staircase cell, checkpoint pad and landmark. */
+    private static final int KEEP_CLEAR = 3;
+    /** Sites start this far (Manhattan, x/z) from the hub so a structure is part of the trip. */
+    private static final int HUB_DISTANCE = 120;
+    /** A structure must open onto at least this many cave columns, or players never see it:
+     * mine rock cannot be broken, so a buried structure would be unreachable. */
+    private static final int MIN_OPEN_COLUMNS = 4;
+
+    /**
+     * Places the configured structures into the run's caves, once per run, after the region is
+     * pregenerated. Each attempt picks an open cave column on one layer, lets the structure lay
+     * itself out there, then lifts or lowers the whole layout so its lowest floor meets the cave
+     * floor. A layout is kept only if it fits inside that layer's rock band (never cutting into
+     * another layer), opens onto the cave, and stays clear of the hub, every staircase, every
+     * checkpoint pad, every landmark and loot spot, the safe zones and the other structures.
+     */
+    public static int place(MinecraftServer server, ServerLevel mine, MineRunData data,
+                            com.dwurdy.dawnmine.cave.CaveStack stack) {
         if (!(mine.getChunkSource().getGenerator() instanceof RunSeedNoiseLevelSource noise)) {
             return 0;
         }
-        // Placement is once per run: persisted receipts make restarts
-        // idempotent for blocks AND side effects (entities, chest loot,
-        // player edits inside placed volumes).
         for (MineRunData.PlacedStructure receipt : data.placedStructures()) {
             if (receipt.runId().equals(data.runId())) {
                 LOGGER.info("[dawnmine] Optional structures already placed for run {} ({} receipt(s)); skipping.",
@@ -90,18 +96,20 @@ public final class MineMineshaftPlacer {
                 return 0;
             }
         }
+        int shell = noise.shellRadiusChunks();
+        com.dwurdy.dawnmine.cave.Landmarks landmarks = CaveTerrain.landmarks(stack, data.seed());
+        com.dwurdy.dawnmine.cave.LootSites loot = CaveTerrain.lootSites(stack, data.seed());
+        com.dwurdy.dawnmine.cave.CheckpointSites stations = com.dwurdy.dawnmine.cave.CheckpointSites.plan(stack);
         net.minecraft.core.Registry<Structure> structures = server.registryAccess()
                 .registryOrThrow(Registries.STRUCTURE);
-        List<TopoNode> candidates = new ArrayList<>(topology.nodes());
         List<BoundingBox> claimedBoxes = new ArrayList<>();
-        PassageNetwork network = PassageNetwork.of(topology, HubLayout.LANDING);
-        Map<ChunkPos, List<TopoPos>> corridorIndex = corridorIndex(topology, network);
-        Map<ChunkPos, List<BlockPos>> oreIndex = oreIndex(mine, data);
-        candidates.sort((a, b) -> a.id().compareTo(b.id()));
         int placed = 0;
         int specIndex = 0;
         try {
         for (SiteSpec spec : configuredSites()) {
+            if (spec.count() <= 0) {
+                continue;
+            }
             Structure structure;
             try {
                 structure = structures.get(ResourceLocation.parse(spec.structureId()));
@@ -117,67 +125,112 @@ public final class MineMineshaftPlacer {
             }
             RandomSource picker = RandomSource.create(data.seed() ^ (SITE_SALT + specIndex++));
             int specPlaced = 0;
-            int attempts = 0;
-            List<TopoNode> pool = new ArrayList<>(candidates);
-            while (specPlaced < spec.count() && attempts++ < pool.size() * 2 && !pool.isEmpty()) {
-                TopoNode node = pool.remove(picker.nextInt(pool.size()));
-                ChunkPos site = new ChunkPos(new BlockPos(
-                        node.pos().x(), node.pos().y(), node.pos().z()));
+            Map<String, Integer> rejected = new java.util.TreeMap<>();
+            for (int attempt = 0; attempt < ATTEMPTS_PER_SPEC && specPlaced < spec.count(); attempt++) {
+                int layer = picker.nextInt(stack.layers());
+                com.dwurdy.dawnmine.cave.CaveSheet sheet = stack.sheet(layer);
+                int[] column = openColumn(sheet, picker);
+                if (column == null) {
+                    rejected.merge("no open cave column", 1, Integer::sum);
+                    continue;
+                }
+                ChunkPos site = new ChunkPos(column[0] >> 4, column[1] >> 4);
                 StructureStart start;
                 try {
                     start = structure.generate(
                             server.registryAccess(),
                             noise, noise.getBiomeSource(),
                             noise.runState(mine.getChunkSource().randomState()),
-                            mine.getStructureManager(), data.seed(), site, 0, mine,
+                            mine.getStructureManager(), data.seed() + attempt, site, 0, mine,
                             biome -> true);
                 } catch (RuntimeException e) {
                     LOGGER.warn("[dawnmine] Structure {} failed to evaluate at {} for run {}.",
                             spec.structureId(), site, data.runId(), e);
                     continue;
                 }
-                if (!start.isValid()) {
+                if (!start.isValid() || start.getPieces().isEmpty()) {
+                    rejected.merge("structure declined the site", 1, Integer::sum);
                     continue;
+                }
+                // Lift or lower the whole layout so its lowest floor is the cave floor here. The
+                // start's own box is computed lazily from its pieces, so it is read only after.
+                int layoutMinY = Integer.MAX_VALUE;
+                for (var piece : start.getPieces()) {
+                    layoutMinY = Math.min(layoutMinY, piece.getBoundingBox().minY());
+                }
+                int dy = sheet.floorAt(column[0], column[1]) + 1 - layoutMinY;
+                for (var piece : start.getPieces()) {
+                    piece.move(0, dy, 0);
+                }
+                CavePlanner.Spec band = CavePlanner.Spec.layer(layer, shell);
+                boolean shaft = start.getStructure().type()
+                        == net.minecraft.world.level.levelgen.structure.StructureType.MINESHAFT;
+                if (shaft) {
+                    // A mineshaft is a sprawling tree of tunnels: rather than lose the whole thing
+                    // when one branch reaches a staircase or leaves the layer, drop that branch,
+                    // the way vanilla shafts break off where they meet a cave. Other structures
+                    // are whole buildings and are kept or skipped as one.
+                    start = clipped(start, site, mine, layer, band, stack, landmarks, loot, stations, data,
+                            claimedBoxes, shell);
+                    if (start == null) {
+                        rejected.merge("no tunnel of it fits", 1, Integer::sum);
+                        continue;
+                    }
                 }
                 BoundingBox box = start.getBoundingBox();
-                if (!insideMine(box, noise.shellRadiusChunks()) || overlapsProtected(box)
-                        || box.maxY() > DEEP_CEILING_Y
-                        || overlapsKeepouts(mine, box, topology, data, network, claimedBoxes,
-                                corridorIndex, oreIndex)) {
+                int open = 0;
+                for (var piece : start.getPieces()) {
+                    open += openColumns(sheet, piece.getBoundingBox());
+                }
+                String reason = shaft ? (open < MIN_OPEN_COLUMNS ? "buried in rock" : null)
+                        : !insideMine(box, shell) ? "outside the shell"
+                        : overlapsProtected(box) ? "hub reserve"
+                        : box.minY() <= band.bandMinY() || box.maxY() >= band.bandMaxY()
+                                || box.maxY() > DEEP_CEILING_Y ? "taller than the layer"
+                        : openColumns(sheet, box) < MIN_OPEN_COLUMNS ? "buried in rock"
+                        : overlapsKeepouts(mine, box, layer, stack, landmarks, loot, stations, data, claimedBoxes)
+                                ? "too close to a route, station, landmark, loot or structure" : null;
+                if (reason != null) {
+                    rejected.merge(reason, 1, Integer::sum);
                     continue;
                 }
-                // Claim the volume before writing: if placement throws
-                // mid-write the half-built structure must still block later
-                // candidates and feed ore reconciliation.
-                claimedBoxes.add(box);
+                // Claim the volume before writing: a half-written structure must still block
+                // later candidates.
+                if (shaft) {
+                    for (var piece : start.getPieces()) {
+                        claimedBoxes.add(piece.getBoundingBox());
+                    }
+                } else {
+                    claimedBoxes.add(box);
+                }
+                StructureStart placing = start;
                 ChunkPos min = new ChunkPos(box.minX() >> 4, box.minZ() >> 4);
                 ChunkPos max = new ChunkPos(box.maxX() >> 4, box.maxZ() >> 4);
                 try {
-                    ChunkPos.rangeClosed(min, max).forEach(chunk -> start.placeInChunk(
-                            mine, mine.structureManager(), noise, picker.fork(),
-                            new BoundingBox(
-                                    chunk.getMinBlockX(), mine.getMinBuildHeight(), chunk.getMinBlockZ(),
-                                    chunk.getMaxBlockX(), mine.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()),
-                            chunk));
+                    ChunkPos.rangeClosed(min, max).forEach(chunk -> {
+                        mine.getChunk(chunk.x, chunk.z); // pregenerated: a disk read at most
+                        placing.placeInChunk(
+                                mine, mine.structureManager(), noise, picker.fork(),
+                                new BoundingBox(
+                                        chunk.getMinBlockX(), mine.getMinBuildHeight(), chunk.getMinBlockZ(),
+                                        chunk.getMaxBlockX(), mine.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()),
+                                chunk);
+                    });
                 } catch (RuntimeException e) {
                     LOGGER.warn("[dawnmine] Structure {} failed while writing at {} for run {}.",
                             spec.structureId(), site, data.runId(), e);
                     continue;
                 }
-                int chests = dressChests(mine, box, data);
+                int chests = dressChests(mine, box, data, layer);
                 placed++;
                 specPlaced++;
                 data.addPlacedStructure(spec.structureId(), box);
-                if (chests > 0) {
-                    LOGGER.info("[dawnmine] Stocked {} loot chest(s) with area ores inside {} for run {}.",
-                            chests, spec.structureId(), data.runId());
-                }
-                LOGGER.info("[dawnmine] Placed {} for run {} at chunk {} (box {})",
-                        spec.structureId(), data.runId(), site, box);
+                LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} chest(s) set to the layer's crate loot).",
+                        spec.structureId(), data.runId(), layer, box, chests);
             }
             if (specPlaced < spec.count()) {
-                LOGGER.info("[dawnmine] Only {} of {} {} sites placed for run {}.",
-                        specPlaced, spec.count(), spec.structureId(), data.runId());
+                LOGGER.info("[dawnmine] Only {} of {} {} sites placed for run {}; rejected: {}.",
+                        specPlaced, spec.count(), spec.structureId(), data.runId(), rejected);
             }
         }
         } finally {
@@ -186,23 +239,81 @@ public final class MineMineshaftPlacer {
         return placed;
     }
 
-    /** Replaces structure loot chests with stacks of the ores that belong
-     * to the chest's depth tier. Stack sizes scale by the ore's catalog
-     * weight: the rarest ore in the tier caps at 16 per chest, the most
-     * common caps at 3 stacks (192); minimum pick is 8. Deterministic per
-     * (run seed, chest pos), so restarts and audits see the same loot. */
-    private static int dressChests(ServerLevel mine, BoundingBox box, MineRunData data) {
+    /** A copy of a mineshaft keeping only the pieces that fit on their own, or null if none do. */
+    private static StructureStart clipped(StructureStart start, ChunkPos site, ServerLevel mine, int layer,
+                                          CavePlanner.Spec band, com.dwurdy.dawnmine.cave.CaveStack stack,
+                                          com.dwurdy.dawnmine.cave.Landmarks landmarks,
+                                          com.dwurdy.dawnmine.cave.LootSites loot,
+                                          com.dwurdy.dawnmine.cave.CheckpointSites stations,
+                                          MineRunData data, List<BoundingBox> claimedBoxes, int shell) {
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> kept = new ArrayList<>();
+        for (var piece : start.getPieces()) {
+            BoundingBox b = piece.getBoundingBox();
+            if (insideMine(b, shell) && !overlapsProtected(b)
+                    && b.minY() > band.bandMinY() && b.maxY() < band.bandMaxY() && b.maxY() <= DEEP_CEILING_Y
+                    && !overlapsKeepouts(mine, b, layer, stack, landmarks, loot, stations, data, claimedBoxes)) {
+                kept.add(piece);
+            }
+        }
+        if (kept.isEmpty()) {
+            return null;
+        }
+        return new StructureStart(start.getStructure(), site, start.getReferences(),
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(kept));
+    }
+
+    /** A random open cave column of a layer, far enough from the hub, or null. */
+    private static int[] openColumn(com.dwurdy.dawnmine.cave.CaveSheet sheet, RandomSource picker) {
+        for (int tries = 0; tries < 60; tries++) {
+            int x = sheet.minX() + picker.nextInt(sheet.sizeX());
+            int z = sheet.minZ() + picker.nextInt(sheet.sizeZ());
+            if (sheet.isOpen(x, z) && sheet.heightAt(x, z) >= 4
+                    && Math.abs(x) + Math.abs(z) >= HUB_DISTANCE
+                    && !com.dwurdy.dawnmine.cave.Rock.protectedColumn(x, z)) {
+                return new int[] {x, z};
+            }
+        }
+        return null;
+    }
+
+    /** How many cave columns (sampled every 2 blocks) the box opens onto at its own height. */
+    private static int openColumns(com.dwurdy.dawnmine.cave.CaveSheet sheet, BoundingBox box) {
+        int count = 0;
+        for (int x = box.minX(); x <= box.maxX(); x += 2) {
+            for (int z = box.minZ(); z <= box.maxZ(); z += 2) {
+                if (sheet.isOpen(x, z) && sheet.floorAt(x, z) + 1 <= box.maxY()
+                        && sheet.ceilingAt(x, z) - 1 >= box.minY()) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** The mine's own crate loot table per cave layer (the same tables as the cave crates),
+     * so a structure chest pays like any other chest of its layer instead of its mod's loot. */
+    private static final ResourceLocation[] LAYER_CRATES = {
+            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/upper_crate"),
+            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/middle_crate"),
+            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/chaos_crate"),
+            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/nether_crate"),
+    };
+
+    /** Points every chest and chest minecart inside a placed structure at its layer's crate
+     * loot table, rolled when a player first opens it. Deterministic per (run seed, position). */
+    private static int dressChests(ServerLevel mine, BoundingBox box, MineRunData data, int layer) {
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> table =
+                net.minecraft.resources.ResourceKey.create(Registries.LOOT_TABLE,
+                        LAYER_CRATES[Math.min(layer, LAYER_CRATES.length - 1)]);
         int dressed = 0;
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
                 for (Map.Entry<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> e
                         : mine.getChunk(cx, cz).getBlockEntities().entrySet()) {
-                    BlockPos pos = e.getKey();
-                    if (!box.isInside(pos)
-                            || !(e.getValue() instanceof net.minecraft.world.Container container)) {
-                        continue;
-                    }
-                    if (fillWithAreaOres(container, pos, data)) {
+                    if (box.isInside(e.getKey())
+                            && e.getValue() instanceof net.minecraft.world.RandomizableContainer container) {
+                        ((net.minecraft.world.Container) container).clearContent();
+                        container.setLootTable(table, data.seed() ^ e.getKey().asLong());
                         dressed++;
                     }
                 }
@@ -214,85 +325,11 @@ public final class MineMineshaftPlacer {
                 box.maxX() + 1.0, box.maxY() + 1.0, box.maxZ() + 1.0);
         for (var minecart : mine.getEntitiesOfClass(
                 net.minecraft.world.entity.vehicle.AbstractMinecartContainer.class, area)) {
-            BlockPos pos = minecart.blockPosition();
-            if (fillWithAreaOres(minecart, pos, data)) {
-                dressed++;
-            }
+            minecart.clearContent();
+            minecart.setLootTable(table, data.seed() ^ minecart.blockPosition().asLong());
+            dressed++;
         }
         return dressed;
-    }
-
-    private static boolean fillWithAreaOres(net.minecraft.world.Container container,
-                                            BlockPos pos, MineRunData data) {
-        OreCatalog.Tier tier = tierForY(pos.getY());
-        List<OreCatalog.Entry> pool = tier == null ? List.of()
-                : OreCatalog.active().entries(tier);
-        if (pool.isEmpty()) {
-            return false;
-        }
-        int minW = Integer.MAX_VALUE;
-        int maxW = 1;
-        for (OreCatalog.Entry ore : pool) {
-            minW = Math.min(minW, ore.weight());
-            maxW = Math.max(maxW, ore.weight());
-        }
-        RandomSource rng = RandomSource.create(data.seed() ^ pos.asLong() ^ 0xC4E57L);
-        if (container instanceof net.minecraft.world.RandomizableContainer randomizable) {
-            randomizable.setLootTable((net.minecraft.resources.ResourceKey
-                    <net.minecraft.world.level.storage.loot.LootTable>) null);
-        }
-        container.clearContent();
-        int stacks = 2 + rng.nextInt(3);
-        int slot = 0;
-        for (int i = 0; i < stacks && slot < container.getContainerSize(); i++) {
-            OreCatalog.Entry ore = pool.get(rng.nextInt(pool.size()));
-            net.minecraft.world.item.Item item =
-                    net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ore.blockId());
-            if (item == net.minecraft.world.item.Items.AIR) {
-                continue;
-            }
-            int remaining = 8 + rng.nextInt(Math.max(1, lootCap(ore, minW, maxW) - 7));
-            while (remaining > 0 && slot < container.getContainerSize()) {
-                int count = Math.min(64, remaining);
-                container.setItem(slot++, new net.minecraft.world.item.ItemStack(item, count));
-                remaining -= count;
-            }
-        }
-        return true;
-    }
-
-    /** Per-chest cap: rarest ore in the tier gets 16, commonest gets 192
-     * (three full stacks), linear in catalog weight. */
-    private static int lootCap(OreCatalog.Entry ore, int minW, int maxW) {
-        if (maxW <= minW) {
-            return 64;
-        }
-        return Math.max(16, Math.min(192,
-                16 + (int) Math.round(176.0 * (ore.weight() - minW) / (double) (maxW - minW))));
-    }
-
-    /** Depth-tier of a position, mirroring the generator's region bands. */
-    private static OreCatalog.Tier tierForY(int y) {
-        String region = null;
-        for (var spec : com.dwurdy.dawnmine.topology.TopologyProfiles.active().regions()) {
-            if (y <= spec.topY() && y >= spec.bottomY()) {
-                region = spec.id();
-                break;
-            }
-        }
-        if (region == null) {
-            region = com.dwurdy.dawnmine.topology.TopologyProfiles.active().regions().stream()
-                    .filter(r -> "chaos".equals(r.id())).findFirst()
-                    .map(com.dwurdy.dawnmine.topology.TopologyProfile.RegionSpec::id).orElse(null);
-        }
-        if (region == null) {
-            return null;
-        }
-        try {
-            return OreCatalog.Tier.parse(region);
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     /** Shaft carving runs after ore placement and can hollow planned ore
@@ -339,45 +376,46 @@ public final class MineMineshaftPlacer {
                 && box.minZ() >= min && box.maxZ() <= bound;
     }
 
-    /** "No generation cut": a placement is rejected if it overlaps any
-     * generated space the run guarantees intact - every node's room
-     * volume, all recorded safe zones and checkpoint stations, and every
-     * previously placed structure's box (structures must not cut each
-     * other either). Corridor centerlines are protected cell-by-cell so no
-     * structure can hollow a route between rooms. Ore provenance stays
-     * reconciled as a backstop. */
-    private static boolean overlapsKeepouts(ServerLevel mine, BoundingBox box,
-                                            TopologyPlan topology, MineRunData data,
-                                            PassageNetwork network,
-                                            List<BoundingBox> claimedBoxes,
-                                            Map<ChunkPos, List<TopoPos>> corridorIndex,
-                                            Map<ChunkPos, List<BlockPos>> oreIndex) {
-        int x0 = (box.minX() - CORRIDOR_MARGIN) >> 4;
-        int x1 = (box.maxX() + CORRIDOR_MARGIN) >> 4;
-        int z0 = (box.minZ() - CORRIDOR_MARGIN) >> 4;
-        int z1 = (box.maxZ() + CORRIDOR_MARGIN) >> 4;
-        for (int cx = x0; cx <= x1; cx++) {
-            for (int cz = z0; cz <= z1; cz++) {
-                List<TopoPos> cells = corridorIndex.get(new ChunkPos(cx, cz));
-                if (cells == null) {
-                    continue;
-                }
-                for (TopoPos cell : cells) {
-                    if (overlaps(box,
-                            cell.x() - CORRIDOR_MARGIN, cell.y() - 3, cell.z() - CORRIDOR_MARGIN,
-                            cell.x() + CORRIDOR_MARGIN, cell.y() + 9, cell.z() + CORRIDOR_MARGIN)) {
-                        return true;
-                    }
+    /** "No generation cut": a placement is rejected if it comes within {@link #KEEP_CLEAR}
+     * blocks of any staircase cell (any layer: a tunnel crosses the rock between layers), a
+     * checkpoint pad or a landmark of its layer, holds a loot spot, or touches a safe zone or
+     * another placed structure. */
+    private static boolean overlapsKeepouts(ServerLevel mine, BoundingBox box, int layer,
+                                            com.dwurdy.dawnmine.cave.CaveStack stack,
+                                            com.dwurdy.dawnmine.cave.Landmarks landmarks,
+                                            com.dwurdy.dawnmine.cave.LootSites loot,
+                                            com.dwurdy.dawnmine.cave.CheckpointSites stations,
+                                            MineRunData data, List<BoundingBox> claimedBoxes) {
+        int m = KEEP_CLEAR;
+        for (com.dwurdy.dawnmine.cave.CaveStack.Descent d : stack.descents()) {
+            for (int i = 0; i < d.length(); i++) {
+                int x = d.xs()[i];
+                int z = d.zs()[i];
+                int f = d.floors()[i];
+                if (overlaps(box, x - 1 - m, f - m, z - 1 - m,
+                        x + 1 + m, f + com.dwurdy.dawnmine.cave.CaveStack.TUBE_HEIGHT + m, z + 1 + m)) {
+                    return true;
                 }
             }
         }
-        for (TopoNode node : topology.nodes()) {
-            TopoPos resolved = network.center(node.id());
-            TopoPos center = resolved != null ? resolved : node.pos();
-            int r = SegmentGeometry.roomCarveHalfWidth(node.kind());
-            int v = SegmentGeometry.roomCarveHalfHeight(node.kind());
-            if (overlaps(box, center.x() - r, center.y() - v, center.z() - r,
-                    center.x() + r, center.y() + v, center.z() + r)) {
+        int half = com.dwurdy.dawnmine.cave.CheckpointSites.HALF;
+        for (com.dwurdy.dawnmine.cave.CheckpointSites.Site s : stations.sites()) {
+            if (overlaps(box, s.x() - half - m, s.y() - 1 - m, s.z() - half - m,
+                    s.x() + half + m, s.y() + 2 + m, s.z() + half + m)) {
+                return true;
+            }
+        }
+        for (com.dwurdy.dawnmine.cave.Landmarks.Placement p : landmarks.placements()) {
+            if (p.layer() == layer && overlaps(box, p.minX() - m, p.y() - 1 - m, p.minZ() - m,
+                    p.maxX() + m, p.y() + 8 + m, p.maxZ() + m)) {
+                return true;
+            }
+        }
+        int reach = Math.max(box.getXSpan(), box.getZSpan());
+        for (com.dwurdy.dawnmine.cave.LootSites.Site site
+                : loot.near(box.getCenter().getX(), box.getCenter().getZ(), reach)) {
+            if (site.layer() == layer && overlaps(box, site.x() - 1, site.y() - 1, site.z() - 1,
+                    site.x() + 1, site.y() + 1, site.z() + 1)) {
                 return true;
             }
         }
@@ -387,87 +425,12 @@ public final class MineMineshaftPlacer {
                 return true;
             }
         }
-        for (MineRunData.CheckpointStation station : data.checkpointStations()) {
-            if (station.safeVolume().dimension().equals(mine.dimension())
-                    && overlapsVolume(box, station.safeVolume())) {
-                return true;
-            }
-        }
-        for (LandmarkLayout.Placement placement
-                : network.landmarks().placements().values()) {
-            LandmarkCatalog.Definition def = placement.definition();
-            TopoPos anchor = placement.anchor();
-            int hx = def.halfX() + def.reserveMargin();
-            int hz = def.halfZ() + def.reserveMargin();
-            if (overlaps(box, anchor.x() - hx, anchor.y() - def.reserveMargin(),
-                    anchor.z() - hz, anchor.x() + hx,
-                    anchor.y() + def.height() + def.reserveMargin() - 1,
-                    anchor.z() + hz)) {
-                return true;
-            }
-        }
-        for (Map.Entry<ChunkPos, List<BlockPos>> e : oreIndex.entrySet()) {
-            ChunkPos c = e.getKey();
-            if (c.getMinBlockX() > box.maxX() || c.getMaxBlockX() < box.minX()
-                    || c.getMinBlockZ() > box.maxZ() || c.getMaxBlockZ() < box.minZ()) {
-                continue;
-            }
-            for (BlockPos ore : e.getValue()) {
-                if (box.isInside(ore)) {
-                    return true;
-                }
-            }
-        }
         for (BoundingBox placed : claimedBoxes) {
             if (box.intersects(placed)) {
                 return true;
             }
         }
         return false;
-    }
-
-    /** Chunk-indexed map of every corridor centerline cell in the run, so
-     * a candidate box only tests cells in chunks it could touch. Covers
-     * all topology edges, including hub connectors and detour loops. */
-    private static Map<ChunkPos, List<TopoPos>> corridorIndex(TopologyPlan topology,
-                                                            PassageNetwork network) {
-        Map<ChunkPos, List<TopoPos>> index = new HashMap<>();
-        for (TopoEdge edge : topology.edges()) {
-            for (TopoPos cell : network.path(SegmentGeometry.edgeSegmentId(edge))) {
-                index.computeIfAbsent(new ChunkPos(cell.x() >> 4, cell.z() >> 4),
-                        k -> new ArrayList<>()).add(cell);
-            }
-        }
-        TopoNode entrance = topology.node(topology.entranceId());
-        if (entrance != null
-                && entrance.kind() == com.dwurdy.dawnmine.topology.NodeKind.ENTRANCE) {
-            for (TopoPos cell : network.path("connector:arrival:" + topology.entranceId())) {
-                index.computeIfAbsent(new ChunkPos(cell.x() >> 4, cell.z() >> 4),
-                        k -> new ArrayList<>()).add(cell);
-            }
-        }
-        int cells = 0;
-        for (List<TopoPos> list : index.values()) {
-            cells += list.size();
-        }
-        LOGGER.info("[dawnmine] Corridor keep-out indexed {} centerline cells across {} chunks.",
-                cells, index.size());
-        return index;
-    }
-
-    /** Chunk-indexed map of every recorded ore placement, so a structure
-     * box containing an ore cell is rejected before it can hollow the ore. */
-    private static Map<ChunkPos, List<BlockPos>> oreIndex(ServerLevel mine, MineRunData data) {
-        Map<ChunkPos, List<BlockPos>> index = new HashMap<>();
-        for (MineRunData.MineOreOrigin origin : data.mineOreOrigins()) {
-            if (!origin.dimension().equals(mine.dimension())
-                    || !origin.runId().equals(data.runId())) {
-                continue;
-            }
-            BlockPos p = origin.pos();
-            index.computeIfAbsent(new ChunkPos(p), k -> new ArrayList<>()).add(p);
-        }
-        return index;
     }
 
     private static boolean overlapsVolume(BoundingBox box,
