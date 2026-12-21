@@ -8,9 +8,9 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 
 | | |
 |---|---|
-| **Enter** | Staff bind one overworld lodestone with `/dawnmine teleporter bind <x> <y> <z>`. Players right-click it, or use `/dawnmine enter`. |
-| **Explore** | Caverns, tunnels, rail mineshafts and foreman's offices, all generated before entry opens, so nothing loads in while you explore. |
-| **Descend** | Upper Galleries, Middle Descent, Chaos Depths and a netherrack layer at the bottom. Each layer connects to the next through a main descent. |
+| **Enter** | Staff bind one overworld lodestone with `/dawnmine teleporter bind x y z`. Players right-click it, or use `/dawnmine enter`, and arrive in a timbered mining camp facing the Mine Gate. |
+| **Explore** | Caverns, tunnels, rail mineshafts and foreman's offices, plus mineshafts and mod structures fitted into each run. All of it is generated before entry opens, so nothing loads in while you explore. |
+| **Descend** | Upper Galleries, Middle Descent, Chaos Depths and a netherrack layer at the bottom. Each layer connects to the next through a main descent, and every staircase foot is a checkpoint you can travel back to. |
 | **Leave** | `/dawnmine leave` takes you back to the surface with everything you carry. At reset you are evacuated automatically, inventory included. |
 
 ## Deeper means richer, and deadlier
@@ -26,7 +26,13 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 - Players inside get warnings **15, 5 and 1 minute** before, then entry locks.
 - Everyone is moved to the surface **with their full inventory**, the old mine is cleared and exactly one new mine is built.
 - After server downtime, Dawnmine catches up with exactly one reset instead of several.
-- Your **Foreman's Dispatch** is personal storage in the mine hub that survives every reset.
+- Your **Foreman's Dispatch** is personal storage that survives every reset. Open it at the hub, at any checkpoint or at the surface depot.
+
+## A camp at the top, checkpoints on the way down
+
+- **The hub** is a timbered mining camp. Players arrive facing the Mine Gate, with the Surface Lift back to the overworld, the Foreman's Dispatch booth and a Depth Board that shows all four layers.
+- **Checkpoints** sit at every staircase foot on the Middle Descent, Chaos Depths and Nether Layer: a lit timber pad with a Dispatch barrel and a lodestone home. The first player to step on one opens it for the whole server. `/dawnmine checkpoints` lists the ones found today, and `/dawnmine checkpoint <id>` takes you there.
+- **Structures in the mine.** Each run fits vanilla mineshafts onto open cave floors, and places structures from Valhelsia Structures, YUNG's Better Mineshafts, YUNG's Better Dungeons and Repurposed Structures when those mods are installed. The list lives in the `structureSites` config, and structure chests use the layer's own loot table.
 
 ## Fair play, enforced on the server
 
@@ -46,11 +52,13 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 | --- | --- | --- |
 | `/dawnmine enter` | anyone | Go into today's mine |
 | `/dawnmine leave` | anyone | Return to the surface with your inventory |
-| `/dawnmine dispatch` | anyone | Open your Foreman's Dispatch storage at the hub |
+| `/dawnmine dispatch` | anyone | Open your Foreman's Dispatch at the hub, a checkpoint or the surface depot |
+| `/dawnmine checkpoints` | anyone | List the checkpoints found today |
+| `/dawnmine checkpoint id` | anyone | Travel to a checkpoint someone has found |
 | `/dawnmine progression` | anyone | See what your finds can be turned into |
 | `/dawnmine status` | anyone | Today's run, entry state and the next reset |
 | `/dawnmine setup guide` | op 2 | Step-by-step setup with the next command to run |
-| `/dawnmine teleporter bind <x> <y> <z>` | op 2 | Make an overworld lodestone the way in |
+| `/dawnmine teleporter bind x y z` | op 2 | Make an overworld lodestone the way in |
 | `/dawnmine reset status`, `now` or `retry` | op 2 | Inspect or run the daily reset |
 | `/dawnmine config get` or `set` | op 2 | Read or change config with validation |
 | `/dawnmine recover check` or `repair` | op 2 | Diagnose and repair mine-owned state |
@@ -79,6 +87,8 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 ***
 
 Source and issues: [https://github.com/DurdeuVlad/dawnmine](https://github.com/DurdeuVlad/dawnmine). License: LGPL-3.0.
+
+Modpacks: free to include in any modpack, public or private. No need to ask.
 
 Found a bug, or have an idea for this mod? Tell us in the [Dwurdy Workshop Discord](https://discord.gg/JEEffxDDMW), where we maintain it. Developers, testers, 3D modellers and 2D artists are welcome, and any help is appreciated.
 
