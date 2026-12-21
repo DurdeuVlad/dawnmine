@@ -126,6 +126,8 @@ public final class MineMineshaftPlacer {
             RandomSource picker = RandomSource.create(data.seed() ^ (SITE_SALT + specIndex++));
             int specPlaced = 0;
             Map<String, Integer> rejected = new java.util.TreeMap<>();
+            ShaftPlan bestShaft = null;
+            int shaftTries = 0;
             for (int attempt = 0; attempt < ATTEMPTS_PER_SPEC && specPlaced < spec.count(); attempt++) {
                 int layer = picker.nextInt(stack.layers());
                 com.dwurdy.dawnmine.cave.CaveSheet sheet = stack.sheet(layer);
@@ -152,37 +154,60 @@ public final class MineMineshaftPlacer {
                     rejected.merge("structure declined the site", 1, Integer::sum);
                     continue;
                 }
-                // Lift or lower the whole layout so its lowest floor is the cave floor here. The
-                // start's own box is computed lazily from its pieces, so it is read only after.
-                int layoutMinY = Integer.MAX_VALUE;
-                for (var piece : start.getPieces()) {
-                    layoutMinY = Math.min(layoutMinY, piece.getBoundingBox().minY());
-                }
-                int dy = sheet.floorAt(column[0], column[1]) + 1 - layoutMinY;
-                for (var piece : start.getPieces()) {
-                    piece.move(0, dy, 0);
-                }
                 CavePlanner.Spec band = CavePlanner.Spec.layer(layer, shell);
+                int shaftPieces = 0;
+                int shaftTunnels = 0;
+                BlockPos shaftEntrance = null;
+                int shaftMouths = 0;
                 boolean shaft = start.getStructure().type()
                         == net.minecraft.world.level.levelgen.structure.StructureType.MINESHAFT;
                 if (shaft) {
-                    // A mineshaft is a sprawling tree of tunnels: rather than lose the whole thing
-                    // when one branch reaches a staircase or leaves the layer, drop that branch,
-                    // the way vanilla shafts break off where they meet a cave. Other structures
-                    // are whole buildings and are kept or skipped as one.
-                    start = clipped(start, site, mine, layer, band, stack, landmarks, loot, stations, data,
-                            claimedBoxes, shell);
-                    if (start == null) {
-                        rejected.merge("no tunnel of it fits", 1, Integer::sum);
+                    // A mineshaft is a sprawling tree of tunnels. Lay it into the rock beside a
+                    // cave, the way a real working cuts its drifts through stone and breaks into
+                    // a cavern here and there, and keep only the branches that stay connected to
+                    // where it opens onto the cave. Several layouts are weighed and the one with
+                    // the most tunnel in rock wins, so the run gets a real branching network
+                    // instead of a lone rail track lying on a cavern floor.
+                    ShaftPlan plan = planShaft(start, site, sheet, mine, layer, band, stack, landmarks, loot,
+                            stations, data, claimedBoxes, shell);
+                    if (plan != null && (bestShaft == null || plan.better(bestShaft))) {
+                        bestShaft = plan;
+                    }
+                    shaftTries++;
+                    boolean lastTry = shaftTries >= SHAFT_LAYOUTS_PER_SITE || attempt + 1 >= ATTEMPTS_PER_SPEC;
+                    if (!lastTry && (bestShaft == null || bestShaft.tunnels() < GOOD_TUNNEL_PIECES)) {
+                        if (plan == null) {
+                            rejected.merge("no connected tunnel network fits", 1, Integer::sum);
+                        }
                         continue;
+                    }
+                    ShaftPlan chosen = bestShaft;
+                    bestShaft = null;
+                    shaftTries = 0;
+                    if (chosen == null || chosen.tunnels() < MIN_TUNNEL_PIECES) {
+                        rejected.merge("tunnel network too small", 1, Integer::sum);
+                        continue;
+                    }
+                    start = chosen.start();
+                    shaftPieces = chosen.pieces();
+                    shaftTunnels = chosen.tunnels();
+                    shaftEntrance = chosen.entrance();
+                    shaftMouths = chosen.mouths();
+                } else {
+                    // Lift or lower the whole layout so its lowest floor is the cave floor here.
+                    // The start's own box is computed lazily from its pieces, so it is read only after.
+                    int layoutMinY = Integer.MAX_VALUE;
+                    for (var piece : start.getPieces()) {
+                        layoutMinY = Math.min(layoutMinY, piece.getBoundingBox().minY());
+                    }
+                    int dy = sheet.floorAt(column[0], column[1]) + 1 - layoutMinY;
+                    for (var piece : start.getPieces()) {
+                        piece.move(0, dy, 0);
                     }
                 }
                 BoundingBox box = start.getBoundingBox();
-                int open = 0;
-                for (var piece : start.getPieces()) {
-                    open += openColumns(sheet, piece.getBoundingBox());
-                }
-                String reason = shaft ? (open < MIN_OPEN_COLUMNS ? "buried in rock" : null)
+                // A shaft plan is already checked piece by piece and joined to the cave.
+                String reason = shaft ? null
                         : !insideMine(box, shell) ? "outside the shell"
                         : overlapsProtected(box) ? "hub reserve"
                         : box.minY() <= band.bandMinY() || box.maxY() >= band.bandMaxY()
@@ -225,8 +250,15 @@ public final class MineMineshaftPlacer {
                 placed++;
                 specPlaced++;
                 data.addPlacedStructure(spec.structureId(), box);
-                LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} chest(s) set to the layer's crate loot).",
-                        spec.structureId(), data.runId(), layer, box, chests);
+                if (shaft) {
+                    LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} piece(s), {} of them "
+                                    + "tunnel in rock, {} walk-in mouth(s), the widest near {} {} {}, {} chest(s) set to the layer's crate loot).",
+                            spec.structureId(), data.runId(), layer, box, shaftPieces, shaftTunnels, shaftMouths,
+                            shaftEntrance.getX(), shaftEntrance.getY(), shaftEntrance.getZ(), chests);
+                } else {
+                    LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} chest(s) set to the layer's crate loot).",
+                            spec.structureId(), data.runId(), layer, box, chests);
+                }
             }
             if (specPlaced < spec.count()) {
                 LOGGER.info("[dawnmine] Only {} of {} {} sites placed for run {}; rejected: {}.",
@@ -239,27 +271,213 @@ public final class MineMineshaftPlacer {
         return placed;
     }
 
-    /** A copy of a mineshaft keeping only the pieces that fit on their own, or null if none do. */
-    private static StructureStart clipped(StructureStart start, ChunkPos site, ServerLevel mine, int layer,
-                                          CavePlanner.Spec band, com.dwurdy.dawnmine.cave.CaveStack stack,
-                                          com.dwurdy.dawnmine.cave.Landmarks landmarks,
-                                          com.dwurdy.dawnmine.cave.LootSites loot,
-                                          com.dwurdy.dawnmine.cave.CheckpointSites stations,
-                                          MineRunData data, List<BoundingBox> claimedBoxes, int shell) {
-        List<net.minecraft.world.level.levelgen.structure.StructurePiece> kept = new ArrayList<>();
-        for (var piece : start.getPieces()) {
-            BoundingBox b = piece.getBoundingBox();
-            if (insideMine(b, shell) && !overlapsProtected(b)
-                    && b.minY() > band.bandMinY() && b.maxY() < band.bandMaxY() && b.maxY() <= DEEP_CEILING_Y
-                    && !overlapsKeepouts(mine, b, layer, stack, landmarks, loot, stations, data, claimedBoxes)) {
-                kept.add(piece);
+    /** Mineshaft layouts weighed per placed shaft; the one with the most tunnel in rock wins. */
+    private static final int SHAFT_LAYOUTS_PER_SITE = 6;
+    /** A layout with this many tunnel pieces is good enough to stop weighing others. */
+    private static final int GOOD_TUNNEL_PIECES = 30;
+    /** Fewer tunnel pieces than this is not a mine working, just a stub: skip the site. */
+    private static final int MIN_TUNNEL_PIECES = 10;
+    /** Walk-in cave cells a network must open onto, so players can enter it (mine rock cannot be
+     * broken). */
+    private static final int MIN_ENTRANCE_CELLS = 4;
+    /** Score of one walk-in mouth, counted in tunnel pieces. */
+    private static final int DOOR_WEIGHT = 4;
+    /** Mouths beyond this many add nothing more to a layout's score. */
+    private static final int MAX_SCORED_DOORS = 5;
+    /** Vertical offsets tried per layout, spread over the layer's rock band. */
+    private static final int MAX_LIFTS = 24;
+
+    /** One weighed mineshaft layout: the kept, connected pieces already moved into place. */
+    private record ShaftPlan(StructureStart start, int pieces, int tunnels, int mouths, BlockPos entrance) {
+        boolean better(ShaftPlan other) {
+            return tunnels != other.tunnels ? tunnels > other.tunnels : pieces > other.pieces;
+        }
+    }
+
+    /**
+     * Fits a vanilla mineshaft into one layer's rock. Every vertical offset that keeps part of the
+     * layout inside the layer's band is tried. At each offset a piece is usable when it stays in the
+     * band, the shell and clear of every keepout. The usable pieces fall into connected networks
+     * (vanilla pieces touch where one tunnel leads into the next), and only a network that opens
+     * onto the cave counts, since a network sealed in rock could never be reached. The best network
+     * is the one with the most pieces running through rock rather than lying open on a cavern floor,
+     * because those are the pieces that carve tunnels with timber supports. Dropping a piece always
+     * drops what hangs beyond it, so no orphaned branch is left buried in the rock.
+     *
+     * @return the chosen network as a new start whose pieces are already moved, or null if no
+     *         network of this layout reaches the cave
+     */
+    private static ShaftPlan planShaft(StructureStart start, ChunkPos site,
+                                       com.dwurdy.dawnmine.cave.CaveSheet sheet, ServerLevel mine, int layer,
+                                       CavePlanner.Spec band, com.dwurdy.dawnmine.cave.CaveStack stack,
+                                       com.dwurdy.dawnmine.cave.Landmarks landmarks,
+                                       com.dwurdy.dawnmine.cave.LootSites loot,
+                                       com.dwurdy.dawnmine.cave.CheckpointSites stations,
+                                       MineRunData data, List<BoundingBox> claimedBoxes, int shell) {
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> pieces = start.getPieces();
+        int n = pieces.size();
+        BoundingBox[] boxes = new BoundingBox[n];
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            boxes[i] = pieces.get(i).getBoundingBox();
+            minX = Math.min(minX, boxes[i].minX());
+            minY = Math.min(minY, boxes[i].minY());
+            minZ = Math.min(minZ, boxes[i].minZ());
+            maxX = Math.max(maxX, boxes[i].maxX());
+            maxY = Math.max(maxY, boxes[i].maxY());
+            maxZ = Math.max(maxZ, boxes[i].maxZ());
+        }
+        // Pieces that touch are joined; a vertical lift moves them all alike, so this holds for every offset.
+        List<List<Integer>> links = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            links.add(new ArrayList<>());
+        }
+        for (int i = 0; i < n; i++) {
+            BoundingBox grown = boxes[i].inflatedBy(1);
+            for (int j = i + 1; j < n; j++) {
+                if (grown.intersects(boxes[j])) {
+                    links.get(i).add(j);
+                    links.get(j).add(i);
+                }
             }
         }
-        if (kept.isEmpty()) {
+        int lo = band.bandMinY() + 1;
+        int hi = Math.min(band.bandMaxY() - 1, DEEP_CEILING_Y);
+        if (hi - lo < 4) {
             return null;
         }
-        return new StructureStart(start.getStructure(), site, start.getReferences(),
-                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(kept));
+        // Every staircase, pad, landmark, loot spot, safe zone and earlier structure near the layout,
+        // collected once; the vertical test happens per lifted piece.
+        List<BoundingBox> keepouts = keepoutBoxes(mine, new BoundingBox(minX, lo - 1, minZ, maxX, hi + 1, maxZ),
+                layer, stack, landmarks, loot, stations, data, claimedBoxes);
+        int dyFrom = lo - maxY;
+        int dyTo = hi - minY;
+        int step = Math.max(1, (dyTo - dyFrom) / MAX_LIFTS);
+        boolean[] usable = new boolean[n];
+        int[] openCells = new int[n];
+        int[] doorCells = new int[n];
+        boolean[] tunnel = new boolean[n];
+        int[] group = new int[n];
+        int bestDy = 0;
+        List<Integer> best = null;
+        int bestTunnels = 0;
+        int bestScore = -1;
+        int bestDoors = 0;
+        for (int dy = dyFrom; dy <= dyTo; dy += step) {
+            for (int i = 0; i < n; i++) {
+                BoundingBox b = boxes[i].moved(0, dy, 0);
+                usable[i] = b.minY() >= lo && b.maxY() <= hi && insideMine(b, shell) && !overlapsProtected(b)
+                        && !hitsAny(b, keepouts);
+                if (usable[i]) {
+                    openCells[i] = openCells(sheet, b);
+                    doorCells[i] = doorCells(sheet, b);
+                    tunnel[i] = openCells[i] * 2 <= b.getXSpan() * b.getZSpan();
+                }
+                group[i] = -1;
+            }
+            for (int i = 0; i < n; i++) {
+                if (!usable[i] || group[i] >= 0) {
+                    continue;
+                }
+                List<Integer> members = new ArrayList<>();
+                java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+                queue.add(i);
+                group[i] = i;
+                int entrance = 0;
+                int doors = 0;
+                int tunnels = 0;
+                while (!queue.isEmpty()) {
+                    int p = queue.poll();
+                    members.add(p);
+                    entrance += doorCells[p];
+                    if (doorCells[p] >= 2) {
+                        doors++;
+                    }
+                    if (tunnel[p]) {
+                        tunnels++;
+                    }
+                    for (int q : links.get(p)) {
+                        if (usable[q] && group[q] < 0) {
+                            group[q] = i;
+                            queue.add(q);
+                        }
+                    }
+                }
+                // Each walk-in mouth is worth a few tunnel pieces: a working that breaks into the
+                // cave in several places is one players actually find.
+                int score = tunnels + DOOR_WEIGHT * Math.min(doors, MAX_SCORED_DOORS);
+                if (entrance >= MIN_ENTRANCE_CELLS && (score > bestScore
+                        || (score == bestScore && members.size() > best.size()))) {
+                    best = members;
+                    bestScore = score;
+                    bestTunnels = tunnels;
+                    bestDoors = doors;
+                    bestDy = dy;
+                }
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        java.util.Collections.sort(best);
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> kept = new ArrayList<>(best.size());
+        BlockPos entrance = null;
+        int widest = 0;
+        for (int i : best) {
+            var piece = pieces.get(i);
+            piece.move(0, bestDy, 0);
+            kept.add(piece);
+            int open = doorCells(sheet, piece.getBoundingBox());
+            if (open > widest) {
+                widest = open;
+                entrance = piece.getBoundingBox().getCenter();
+            }
+        }
+        return new ShaftPlan(new StructureStart(start.getStructure(), site, start.getReferences(),
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(kept)),
+                kept.size(), bestTunnels, bestDoors, entrance);
+    }
+
+    /** Cave cells (every column) the box opens onto at its own height. */
+    private static int openCells(com.dwurdy.dawnmine.cave.CaveSheet sheet, BoundingBox box) {
+        int count = 0;
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                if (sheet.isOpen(x, z) && sheet.floorAt(x, z) + 1 <= box.maxY()
+                        && sheet.ceilingAt(x, z) - 1 >= box.minY()) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Cave cells where a player can walk between the cave and the piece: the piece's walking level
+     * (its box floor) is within one block of the cave's, so a step or a jump covers it, and the cave
+     * has head room there.
+     */
+    private static int doorCells(com.dwurdy.dawnmine.cave.CaveSheet sheet, BoundingBox box) {
+        int count = 0;
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                if (sheet.isOpen(x, z) && Math.abs(box.minY() - (sheet.floorAt(x, z) + 1)) <= 1
+                        && sheet.ceilingAt(x, z) - 1 >= box.minY() + 1) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static boolean hitsAny(BoundingBox box, List<BoundingBox> boxes) {
+        for (BoundingBox other : boxes) {
+            if (box.intersects(other)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A random open cave column of a layer, far enough from the hub, or null. */
@@ -386,57 +604,66 @@ public final class MineMineshaftPlacer {
                                             com.dwurdy.dawnmine.cave.LootSites loot,
                                             com.dwurdy.dawnmine.cave.CheckpointSites stations,
                                             MineRunData data, List<BoundingBox> claimedBoxes) {
+        return hitsAny(box, keepoutBoxes(mine, box, layer, stack, landmarks, loot, stations, data, claimedBoxes));
+    }
+
+    /** Every keepout volume (see {@link #overlapsKeepouts}) that comes near {@code area}. */
+    private static List<BoundingBox> keepoutBoxes(ServerLevel mine, BoundingBox area, int layer,
+                                                  com.dwurdy.dawnmine.cave.CaveStack stack,
+                                                  com.dwurdy.dawnmine.cave.Landmarks landmarks,
+                                                  com.dwurdy.dawnmine.cave.LootSites loot,
+                                                  com.dwurdy.dawnmine.cave.CheckpointSites stations,
+                                                  MineRunData data, List<BoundingBox> claimedBoxes) {
         int m = KEEP_CLEAR;
+        List<BoundingBox> out = new ArrayList<>();
         for (com.dwurdy.dawnmine.cave.CaveStack.Descent d : stack.descents()) {
             for (int i = 0; i < d.length(); i++) {
                 int x = d.xs()[i];
                 int z = d.zs()[i];
                 int f = d.floors()[i];
-                if (overlaps(box, x - 1 - m, f - m, z - 1 - m,
-                        x + 1 + m, f + com.dwurdy.dawnmine.cave.CaveStack.TUBE_HEIGHT + m, z + 1 + m)) {
-                    return true;
-                }
+                addIfNear(out, area, x - 1 - m, f - m, z - 1 - m,
+                        x + 1 + m, f + com.dwurdy.dawnmine.cave.CaveStack.TUBE_HEIGHT + m, z + 1 + m);
             }
         }
         int half = com.dwurdy.dawnmine.cave.CheckpointSites.HALF;
         for (com.dwurdy.dawnmine.cave.CheckpointSites.Site s : stations.sites()) {
-            if (overlaps(box, s.x() - half - m, s.y() - 1 - m, s.z() - half - m,
-                    s.x() + half + m, s.y() + 2 + m, s.z() + half + m)) {
-                return true;
-            }
+            addIfNear(out, area, s.x() - half - m, s.y() - 1 - m, s.z() - half - m,
+                    s.x() + half + m, s.y() + 2 + m, s.z() + half + m);
         }
         for (com.dwurdy.dawnmine.cave.Landmarks.Placement p : landmarks.placements()) {
-            if (p.layer() == layer && overlaps(box, p.minX() - m, p.y() - 1 - m, p.minZ() - m,
-                    p.maxX() + m, p.y() + 8 + m, p.maxZ() + m)) {
-                return true;
+            if (p.layer() == layer) {
+                addIfNear(out, area, p.minX() - m, p.y() - 1 - m, p.minZ() - m,
+                        p.maxX() + m, p.y() + 8 + m, p.maxZ() + m);
             }
         }
-        int reach = Math.max(box.getXSpan(), box.getZSpan());
+        int reach = Math.max(area.getXSpan(), area.getZSpan());
         for (com.dwurdy.dawnmine.cave.LootSites.Site site
-                : loot.near(box.getCenter().getX(), box.getCenter().getZ(), reach)) {
-            if (site.layer() == layer && overlaps(box, site.x() - 1, site.y() - 1, site.z() - 1,
-                    site.x() + 1, site.y() + 1, site.z() + 1)) {
-                return true;
+                : loot.near(area.getCenter().getX(), area.getCenter().getZ(), reach)) {
+            if (site.layer() == layer) {
+                addIfNear(out, area, site.x() - 1, site.y() - 1, site.z() - 1,
+                        site.x() + 1, site.y() + 1, site.z() + 1);
             }
         }
         for (MineRunData.SafeZone zone : data.safeZones()) {
-            if (zone.volume().dimension().equals(mine.dimension())
-                    && overlapsVolume(box, zone.volume())) {
-                return true;
+            if (zone.volume().dimension().equals(mine.dimension())) {
+                com.dwurdy.dawnmine.run.OwnedVolume v = zone.volume();
+                addIfNear(out, area, v.min().getX(), v.min().getY(), v.min().getZ(),
+                        v.max().getX(), v.max().getY(), v.max().getZ());
             }
         }
         for (BoundingBox placed : claimedBoxes) {
-            if (box.intersects(placed)) {
-                return true;
+            if (placed.intersects(area)) {
+                out.add(placed);
             }
         }
-        return false;
+        return out;
     }
 
-    private static boolean overlapsVolume(BoundingBox box,
-                                          com.dwurdy.dawnmine.run.OwnedVolume volume) {
-        return overlaps(box, volume.min().getX(), volume.min().getY(), volume.min().getZ(),
-                volume.max().getX(), volume.max().getY(), volume.max().getZ());
+    private static void addIfNear(List<BoundingBox> out, BoundingBox area,
+                                  int x0, int y0, int z0, int x1, int y1, int z1) {
+        if (overlaps(area, x0, y0, z0, x1, y1, z1)) {
+            out.add(new BoundingBox(x0, y0, z0, x1, y1, z1));
+        }
     }
 
     private static boolean overlaps(BoundingBox box, int x0, int y0, int z0,
