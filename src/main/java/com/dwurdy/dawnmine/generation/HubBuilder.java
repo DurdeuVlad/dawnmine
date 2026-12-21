@@ -84,15 +84,16 @@ public final class HubBuilder {
     public static final TopoPos BOARD_TITLE_SIGN = new TopoPos(14, 49, BOARD_Z + 1);
 
     /** Sign text, applied by the generator after the hub segment completes.
-     * Hanging signs get the same text on both faces. */
+     * Hanging signs get the same text on both faces and fit about 10
+     * characters a line; wall signs fit about 15. */
     public static final List<HubSign> SIGNS = List.of(
-            new HubSign(LIFT_SIGN, List.of("SURFACE LIFT", "", "Use the lodestone", "to go up")),
-            new HubSign(DISPATCH_SIGN, List.of("FOREMAN'S", "DISPATCH", "Your private", "storage barrel")),
+            new HubSign(LIFT_SIGN, List.of("SURFACE", "LIFT", "Click the", "lodestone")),
+            new HubSign(DISPATCH_SIGN, List.of("FOREMAN'S", "DISPATCH", "Private", "storage")),
             new HubSign(GATE_SIGN, List.of("THE DAWNMINE", "", "Upper Galleries", "lie ahead")),
-            new HubSign(DRIFT_SIGN, List.of("OLD SOUTH DRIFT", "", "Collapsed", "Keep out")),
+            new HubSign(DRIFT_SIGN, List.of("OLD SOUTH", "DRIFT", "Collapsed", "Keep out")),
             new HubSign(POST_SIGN_SOUTH, List.of("\u2192 To the Mine", "\u2191 Surface Lift", "\u2190 Dispatch", "")),
             new HubSign(POST_SIGN_WEST, List.of("\u2191 To the Mine", "\u2190 Surface Lift", "\u2193 Dispatch", "")),
-            new HubSign(BOARD_TITLE_SIGN, List.of("DEPTH BOARD", "", "Deeper is richer", "and deadlier")),
+            new HubSign(BOARD_TITLE_SIGN, List.of("DEPTH BOARD", "", "Deeper: richer", "and deadlier")),
             new HubSign(new TopoPos(14, 48, BOARD_Z + 1), List.of("", "Layer 1", "Upper Galleries", "")),
             new HubSign(new TopoPos(14, 47, BOARD_Z + 1), List.of("", "Layer 2", "Middle Descent", "")),
             new HubSign(new TopoPos(14, 46, BOARD_Z + 1), List.of("", "Layer 3", "Chaos Depths", "")),
