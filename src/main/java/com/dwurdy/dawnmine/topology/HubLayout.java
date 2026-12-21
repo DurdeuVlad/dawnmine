@@ -19,7 +19,7 @@ public final class HubLayout {
     public static final int ROOF_TOP_Y = 59;
     /** Extra reserve margin around the outer shell for other segments. */
     public static final int RESERVE_HALF = 23;
-    /** Player landing (feet) inside the hub, facing north to the portal hall. */
+    /** Player landing (feet) inside the hub; players arrive facing east, toward the Mine Gate. */
     public static final TopoPos LANDING = new TopoPos(0, FEET_Y, 8);
     /** Generated return-teleporter lodestone console. */
     public static final TopoPos TELEPORTER_CONSOLE = new TopoPos(0, FEET_Y, -14);

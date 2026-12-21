@@ -310,14 +310,15 @@ public final class HubBuilder {
             }
         }
         // Lanterns hanging from the ring beam between the frames.
+        // Directly under the beam, so each lantern has a block to hang from.
         for (int v : new int[] {-15, -9, -3, 3, 9, 15}) {
-            b.set(v, BEAM_Y - 1, -II + 1, HANGING_LANTERN);
-            b.set(v, BEAM_Y - 1, II - 1, HANGING_LANTERN);
+            b.set(v, BEAM_Y - 1, -II, HANGING_LANTERN);
+            b.set(v, BEAM_Y - 1, II, HANGING_LANTERN);
             if (Math.abs(v) > 6) {
-                b.set(-II + 1, BEAM_Y - 1, v, HANGING_LANTERN);
+                b.set(-II, BEAM_Y - 1, v, HANGING_LANTERN);
             }
             if (Math.abs(v) > 9) {
-                b.set(II - 1, BEAM_Y - 1, v, HANGING_LANTERN);
+                b.set(II, BEAM_Y - 1, v, HANGING_LANTERN);
             }
         }
     }

@@ -404,6 +404,8 @@ public final class MineGenerator {
         try {
             if (activePlan == null || !activePlan.id().equals(segmentId)) {
                 if (segmentId.equals("hub") && SpawnStructure.placeIfSaved(mine)) {
+                    // An admin-authored hub keeps its own signs untouched.
+                    savedHubPlaced = true;
                     finishSegment(data, segmentId);
                     return;
                 }
@@ -793,7 +795,7 @@ public final class MineGenerator {
      *
      * <p>Scans every node's own box, a windowed scan along every edge's
      * own passage centerline ({@link SegmentGeometry#edgeSealWindows}),
-     * AND the hub's own fixed footprint (plus its door-stub corridors).
+     * AND the hub's own fixed footprint.
      * A node-only scan was the original design: it empirically converges
      * (stops finding anything new to seal) while still leaving hundreds
      * of real trapped cells per seed sitting inside corridor segments and
@@ -1372,6 +1374,8 @@ public final class MineGenerator {
      * board). Glowing white text so it reads in the lantern-lit hall; hanging
      * signs get the same text on both faces. A failure is logged but never
      * fails the run. */
+    private boolean savedHubPlaced;
+
     private void writeHubSigns() {
         ServerLevel mine = manager.mineLevel();
         if (mine == null) {
@@ -1410,7 +1414,10 @@ public final class MineGenerator {
         }
         activePlan = null;
         if (segmentId.equals("hub")) {
-            writeHubSigns();
+            if (!savedHubPlaced) {
+                writeHubSigns();
+            }
+            savedHubPlaced = false;
         }
         if (segmentId.startsWith("node:")) {
             TopoNode node = topology.node(segmentId.substring("node:".length()));
