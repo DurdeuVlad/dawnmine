@@ -64,6 +64,10 @@ public class Dawnmine {
         NeoForge.EVENT_BUS.addListener(this::onAddReloadListeners);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(this::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(this::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(this::onTagsUpdated);
+        com.dwurdy.dawnmine.encounter.ForemanBoss.register();
         NeoForge.EVENT_BUS.addListener(this::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
@@ -116,6 +120,33 @@ public class Dawnmine {
         MineGenerator.get(event.getServer()).onServerStopping();
     }
 
+    /** Every per-server object goes with its server; otherwise a closed single-player world stays in memory. */
+    private void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        com.dwurdy.dawnmine.encounter.ForemanBoss.clear();
+        MineGenerator.clear();
+        MineDailyReset.clear();
+        DispatchManager.clear();
+        MineManager.clear();
+        com.dwurdy.dawnmine.generation.CaveTerrain.clear();
+    }
+
+    /** The server config is readable from here on; data packs were loaded before it. */
+    private void onServerAboutToStart(net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) {
+        resolveOres();
+        ProgressionGraph.logIntegrity();
+    }
+
+    /** Block tags are bound: the ore catalog can look at the ores of the installed mods. */
+    private void onTagsUpdated(net.neoforged.neoforge.event.TagsUpdatedEvent event) {
+        if (event.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
+            resolveOres();
+        }
+    }
+
+    private static void resolveOres() {
+        OreCatalog.resolveForInstalledMods(DawnmineConfig.oreDiscovery(), DawnmineConfig.oreDiscoveryExcluded());
+    }
+
     private void onServerStarted(ServerStartedEvent event) {
         com.dwurdy.dawnmine.config.DawnmineOverrides.load(event.getServer());
         // M14b follow-up (found by independent review): loot tables load via LootTableLoadEvent
@@ -129,6 +160,13 @@ public class Dawnmine {
         }
         MineEncounterManager.validateEntityRegistry();
         MineManager.get(event.getServer()).onServerStarted();
+        if (DawnmineConfig.autoSetup()
+                && MineManager.get(event.getServer()).data().status() == com.dwurdy.dawnmine.run.RunStatus.UNINITIALIZED) {
+            LOGGER.info("[dawnmine] autoSetup is on and this world has no mine yet: creating it.");
+            for (MineManager.Step step : MineManager.get(event.getServer()).initialize()) {
+                LOGGER.info("[dawnmine] setup {}: {} ({})", step.name(), step.ok() ? "ok" : "FAILED", step.detail());
+            }
+        }
         MineDailyReset.get(event.getServer()).onServerStarted();
         MineGenerator.get(event.getServer()).onServerStarted();
         LOGGER.info("Dawnmine loaded (server lifecycle, generation, daily reset, and ore catalog ready)");
@@ -138,6 +176,7 @@ public class Dawnmine {
         DispatchManager.get(event.getServer()).tick();
         com.dwurdy.dawnmine.census.CensusService.onServerTick(event.getServer());
         MineEncounterManager.wakeNearby(event.getServer());
+        com.dwurdy.dawnmine.encounter.ForemanBoss.tick(event.getServer());
         com.dwurdy.dawnmine.run.MineManager.get(event.getServer()).tickCheckpointDiscovery(event.getServer());
         com.dwurdy.dawnmine.encounter.MineLootManager.resolveNearby(event.getServer());
         MineDailyReset.get(event.getServer()).onServerTick(event);
@@ -147,7 +186,25 @@ public class Dawnmine {
     private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             MineManager.get(player.getServer()).evacuateUnsafeMineLogin(player);
+            hintOnce(player);
         }
+    }
+
+    private static final String HINT_TAG = "dawnmineHinted";
+
+    /** One line, once per player: nothing in the world itself says that there is a mine to go to. */
+    private static void hintOnce(ServerPlayer player) {
+        if (!DawnmineConfig.joinHint()) return;
+        MineManager manager = MineManager.get(player.getServer());
+        net.minecraft.nbt.CompoundTag kept = player.getPersistentData()
+                .getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        if (kept.getBoolean(HINT_TAG) || manager.data().status() != com.dwurdy.dawnmine.run.RunStatus.READY
+                || manager.data().resetInProgress() || !manager.preparationComplete()) return;
+        kept.putBoolean(HINT_TAG, true);
+        player.getPersistentData().put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG, kept);
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "This world has a Dawnmine: one mine shared by everyone, new every day. "
+                        + "'/dawnmine enter' takes you there, '/dawnmine help' explains it."));
     }
 
     private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

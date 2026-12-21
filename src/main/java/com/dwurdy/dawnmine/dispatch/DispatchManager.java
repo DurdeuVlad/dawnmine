@@ -36,6 +36,10 @@ public final class DispatchManager {
         return instance;
     }
 
+    public static synchronized void clear() {
+        instance = null;
+    }
+
     public boolean open(ServerPlayer player) {
         if (!data.isAvailable()) {
             player.sendSystemMessage(Component.literal("Foreman's Dispatch is unavailable: " + data.unavailableReason()));
@@ -57,6 +61,11 @@ public final class DispatchManager {
             if (result.isEmpty()) {
                 data.release(owner);
                 return false;
+            }
+            int waiting = data.unreadableCount(owner);
+            if (waiting > 0) {
+                player.sendSystemMessage(Component.literal(waiting + " stack(s) in your Dispatch belong to a mod "
+                        + "that is not installed any more. They are kept and return with the mod."));
             }
             return true;
         } catch (RuntimeException exception) {

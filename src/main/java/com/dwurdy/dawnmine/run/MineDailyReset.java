@@ -111,6 +111,10 @@ public final class MineDailyReset {
         return instance;
     }
 
+    public static synchronized void clear() {
+        instance = null;
+    }
+
     /** Called once the saved run has been loaded by the server. */
     public synchronized void onServerStarted() {
         MineRunData data = manager.data();
@@ -429,7 +433,8 @@ public final class MineDailyReset {
                     + elapsedMs + " ms";
             LOGGER.info("[dawnmine] {}", summary);
             MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
-                    "Daily mine reset complete: new run " + data.runId() + " is open.");
+                    "Daily mine reset: the old mine is cleared, run " + data.runId()
+                            + " is being prepared. Everyone is told when it opens.");
             resetSessionState();
         } else {
             int attempts = data.noteResetAttempt();

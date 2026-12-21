@@ -23,6 +23,9 @@ public final class DispatchData extends SavedData {
     private static final int MAX_LOCKERS = 10_000;
 
     private final Map<UUID, List<ItemStack>> lockers = new HashMap<>();
+    /** Saved stacks that do not parse here, usually because their mod was removed. They stay in the
+     * file as they are and return to their owner's locker once the mod is back. */
+    private final Map<UUID, List<CompoundTag>> unreadable = new HashMap<>();
     private final Set<UUID> activeSessions = new HashSet<>();
     private CompoundTag unsupportedData;
 
@@ -37,7 +40,8 @@ public final class DispatchData extends SavedData {
         tag.putInt("schema", SCHEMA);
         ListTag players = new ListTag();
         for (Map.Entry<UUID, List<ItemStack>> entry : lockers.entrySet()) {
-            if (entry.getValue().stream().allMatch(ItemStack::isEmpty)) continue;
+            List<CompoundTag> kept = unreadable.getOrDefault(entry.getKey(), List.of());
+            if (kept.isEmpty() && entry.getValue().stream().allMatch(ItemStack::isEmpty)) continue;
             CompoundTag player = new CompoundTag();
             player.putUUID("owner", entry.getKey());
             ListTag slots = new ListTag();
@@ -51,6 +55,11 @@ public final class DispatchData extends SavedData {
                 }
             }
             player.put("items", slots);
+            if (!kept.isEmpty()) {
+                ListTag keptTags = new ListTag();
+                kept.forEach(item -> keptTags.add(item.copy()));
+                player.put("unreadable", keptTags);
+            }
             players.add(player);
         }
         tag.put("players", players);
@@ -99,19 +108,45 @@ public final class DispatchData extends SavedData {
                             || !item.contains("item", Tag.TAG_COMPOUND)) {
                         throw new IllegalArgumentException("invalid slot entry");
                     }
-                    ItemStack.parse(registries, item.getCompound("item")).ifPresentOrElse(stack -> {
-                        contents.set(slot, stack);
-                        occupied[slot] = true;
-                    }, () -> { throw new IllegalArgumentException("unreadable item"); });
+                    occupied[slot] = true;
+                    ItemStack.parse(registries, item.getCompound("item")).ifPresentOrElse(
+                            stack -> contents.set(slot, stack), () -> data.keepUnreadable(owner, item));
+                }
+                for (Tag rawItem : player.getList("unreadable", Tag.TAG_COMPOUND)) {
+                    CompoundTag item = (CompoundTag) rawItem;
+                    int free = freeSlot(contents, item.getInt("slot"));
+                    java.util.Optional<ItemStack> stack = free < 0 ? java.util.Optional.empty()
+                            : ItemStack.parse(registries, item.getCompound("item"));
+                    stack.ifPresentOrElse(readable -> contents.set(free, readable),
+                            () -> data.keepUnreadable(owner, item));
                 }
                 if (data.lockers.putIfAbsent(owner, contents) != null) throw new IllegalArgumentException("duplicate owner");
             }
         } catch (RuntimeException malformed) {
             // Fail closed and preserve the entire original record; never silently delete a player's bank.
             data.lockers.clear();
+            data.unreadable.clear();
             data.unsupportedData = tag.copy();
         }
         return data;
+    }
+
+    private void keepUnreadable(UUID owner, CompoundTag item) {
+        unreadable.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(item.copy());
+    }
+
+    /** The preferred slot when it is empty, else the first empty one, else -1. */
+    private static int freeSlot(List<ItemStack> contents, int preferred) {
+        if (preferred >= 0 && preferred < SLOT_COUNT && contents.get(preferred).isEmpty()) return preferred;
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            if (contents.get(i).isEmpty()) return i;
+        }
+        return -1;
+    }
+
+    /** Stacks of this owner waiting for their mod to come back. */
+    int unreadableCount(UUID owner) {
+        return unreadable.getOrDefault(owner, List.of()).size();
     }
 
     public boolean isAvailable() { return unsupportedData == null; }

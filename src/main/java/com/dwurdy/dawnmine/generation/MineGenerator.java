@@ -63,13 +63,15 @@ public final class MineGenerator {
     private static final int CHUNK_REQUEST_WINDOW = 9;
     /** How often generated nodes are checked for approaching players. */
     private static final int ENCOUNTER_SCAN_TICKS = 30;
-    /** Outstanding region-pregen futures. getChunkFuture pumps main-thread
-     * chunk work while it waits, so issue count per tick must stay small -
-     * issuing many at once stalled the tick past the watchdog timeout. */
+    /** Region columns being generated at once. They are requested with chunk tickets and polled:
+     * getChunkFuture waits for the chunk when called on the server thread, which cost players
+     * a third of the tick rate for the whole preparation. */
     private static final int PREGEN_WINDOW = 32;
-    /** New chunk futures issued per tick; mirrors the proven segment
-     * request window (9) so issuing never stalls a tick. */
-    private static final int PREGEN_ISSUE_PER_TICK = 8;
+    /** Columns at once while the server itself is short on time. */
+    private static final int PREGEN_WINDOW_BUSY = 6;
+    private static final long PREGEN_BUSY_TICK_NANOS = 40_000_000L;
+    /** A column that never finishes is skipped after this long, so it cannot keep the mine closed. */
+    private static final int PREGEN_COLUMN_TIMEOUT_TICKS = 6_000;
     /** Columns scanned per tick while looking for ungenerated region chunks. */
     private static final int PREGEN_SCAN_PER_TICK = 256;
     /** How often mine occupants are scanned for lookahead pregen. */
@@ -109,9 +111,9 @@ public final class MineGenerator {
     private final Set<Long> heldTickets = new HashSet<>();
     /** Whole-region pregen: every shell column is generated before entry
      * opens, so no player ever watches terrain carve itself. The backlog is
-     * a scan cursor over the persisted shell bounds; futures are bounded
-     * async loads that never touch the server thread. */
-    private final Map<Long, CompletableFuture<?>> pregenRequests = new LinkedHashMap<>();
+     * a scan cursor over the persisted shell bounds; the value is the
+     * tick a column was requested at. */
+    private final Map<Long, Integer> pregenRequests = new LinkedHashMap<>();
     /** Every column ever queued this run; dedupes backlog and lookahead. */
     private final Set<Long> pregenPlanned = new HashSet<>();
     /** Lookahead columns offered by player proximity; drained before the
@@ -133,6 +135,8 @@ public final class MineGenerator {
     private long lastLookaheadScan = Long.MIN_VALUE;
     private static final TicketType<ChunkPos> GENERATION_TICKET = TicketType.create(
             "dawnmine_preparation", Comparator.comparingLong(ChunkPos::toLong));
+    private static final TicketType<ChunkPos> PREGEN_TICKET = TicketType.create(
+            "dawnmine_pregeneration", Comparator.comparingLong(ChunkPos::toLong));
     private SegmentGeometry.SegmentPlan activePlan;
     private String profiledSegmentId = "";
     private long segmentElapsedNanos;
@@ -154,6 +158,10 @@ public final class MineGenerator {
             instance = new MineGenerator(server);
         }
         return instance;
+    }
+
+    public static synchronized void clear() {
+        instance = null;
     }
 
     /** Called once the saved run has been loaded by the server. */
@@ -245,8 +253,7 @@ public final class MineGenerator {
                 return false;
             }
             if (!planned.fingerprint().equals(data.topologyFingerprint())) {
-                manager.failGeneration("active topology differs from the saved run receipt");
-                LOGGER.error("[dawnmine] Refusing generation because the active topology fingerprint differs from the run receipt.");
+                manager.restartForChangedContent("the mine layout changed since this run was made");
                 return false;
             }
 
@@ -257,8 +264,7 @@ public final class MineGenerator {
             String generationFingerprint = generationFingerprint(planned,
                     netherrackEnabled, netherrackInterval);
             if (!data.beginGeneration(generationFingerprint, netherrackEnabled, netherrackInterval)) {
-                manager.failGeneration("saved generation plan fingerprint does not match the active geometry settings; start a new run");
-                LOGGER.error("[dawnmine] Refusing generation because the saved geometry plan fingerprint has drifted.");
+                manager.restartForChangedContent("the ores or other mine content changed since this run was made");
                 return false;
             }
             if (!loadedRunId.equals(data.runId())) {
@@ -605,6 +611,10 @@ public final class MineGenerator {
      * scan cursor walks the persisted shell square (or the configured
      * radius when bounds were never persisted), one column at a time. */
     private void resetRegionPregen(MineRunData data) {
+        ServerLevel ticketed = manager.mineLevel();
+        if (ticketed != null) {
+            pregenRequests.keySet().forEach(packed -> releasePregenTicket(ticketed, packed));
+        }
         pregenRequests.clear();
         pregenPriority.clear();
         pregenPlanned.clear();
@@ -642,25 +652,30 @@ public final class MineGenerator {
         }
     }
 
-    /** Issues bounded async FULL-chunk loads for every shell column not yet
-     * generated. Work happens on the chunk executor; the tick only maintains
+    private static void releasePregenTicket(ServerLevel mine, long packed) {
+        ChunkPos pos = new ChunkPos(packed);
+        mine.getChunkSource().removeRegionTicket(PREGEN_TICKET, pos, 0, pos);
+    }
+
+    /** Requests a bounded number of shell columns that are not generated yet.
+     * Work happens on the chunk executor; the tick only maintains
      * the window and polls completions, so the server never stalls. */
     private void drainRegionPregen(ServerLevel mine) {
         if (pregenComplete || mine == null) {
             return;
         }
+        int now = server.getTickCount();
         pregenRequests.entrySet().removeIf(entry -> {
-            CompletableFuture<?> future = entry.getValue();
-            if (future.isCompletedExceptionally() || future.isCancelled()) {
-                LOGGER.warn("[dawnmine] Region pregen chunk {} failed; skipping column.",
-                        new ChunkPos(entry.getKey()));
-                pregenCompletedCount++; // counted either way - it will never be retried
-                return true;
+            ChunkPos pos = new ChunkPos(entry.getKey());
+            boolean done = mine.getChunkSource().getChunkNow(pos.x, pos.z) != null;
+            if (!done && now - entry.getValue() > PREGEN_COLUMN_TIMEOUT_TICKS) {
+                LOGGER.warn("[dawnmine] Region pregen chunk {} did not finish; it will generate when somebody gets there.",
+                        pos);
+                done = true; // counted either way, it is not retried
             }
-            boolean done = future.isDone() || mine.getChunkSource().hasChunk(
-                    ChunkPos.getX(entry.getKey()), ChunkPos.getZ(entry.getKey()));
             if (done) {
                 pregenCompletedCount++;
+                releasePregenTicket(mine, entry.getKey());
             }
             return done;
         });
@@ -675,8 +690,8 @@ public final class MineGenerator {
                                 + totalColumns + " columns).");
             }
         }
-        int issued = 0;
-        while (pregenRequests.size() < PREGEN_WINDOW && issued < PREGEN_ISSUE_PER_TICK) {
+        int window = server.getAverageTickTimeNanos() > PREGEN_BUSY_TICK_NANOS ? PREGEN_WINDOW_BUSY : PREGEN_WINDOW;
+        while (pregenRequests.size() < window) {
             Long packed = pregenPriority.pollFirst();
             if (packed == null) {
                 packed = nextRegionColumn(mine);
@@ -684,19 +699,9 @@ public final class MineGenerator {
             if (packed == null) {
                 break;
             }
-            issued++;
-            int cx = ChunkPos.getX(packed);
-            int cz = ChunkPos.getZ(packed);
-            CompletableFuture<?> future = mine.getChunkSource()
-                    .getChunkFuture(cx, cz, ChunkStatus.FULL, true);
-            long column = packed;
-            future.whenComplete((result, error) -> {
-                if (error != null) {
-                    LOGGER.error("[dawnmine] Region pregen chunk ({},{}) failed: {}",
-                            cx, cz, error.getMessage());
-                }
-            });
-            pregenRequests.put(column, future);
+            ChunkPos pos = new ChunkPos(packed);
+            mine.getChunkSource().addRegionTicket(PREGEN_TICKET, pos, 0, pos);
+            pregenRequests.put(packed, now);
         }
         if (pregenScanX > pregenMaxX && pregenPriority.isEmpty() && pregenRequests.isEmpty()) {
             pregenComplete = true;
@@ -705,6 +710,11 @@ public final class MineGenerator {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",
                         manager.data().runId(), pregenPlanned.size());
+                if (manager.canEnterNow()) {
+                    server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
+                            "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there."),
+                            false);
+                }
             }
         }
     }
@@ -729,7 +739,8 @@ public final class MineGenerator {
                 continue;
             }
             pregenPlanned.add(packed);
-            if (mine.getChunkSource().hasChunk(cx, cz)) {
+            if (mine.getChunkSource().getChunkNow(cx, cz) != null) {
+                pregenCompletedCount++;
                 continue;
             }
             return packed;

@@ -245,17 +245,22 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
         if (materials.isEmpty() && errors.isEmpty()) {
             errors.add("no progression graph resource loaded");
         }
-        active = new ProgressionSnapshot(materials, upgrades, blocked, errors);
+        // The graph describes every mod it knows; this server only gets what it has installed.
+        active = new ProgressionSnapshot(materials, upgrades, blocked, errors)
+                .installedOnly(BuiltInRegistries.ITEM::containsKey, BuiltInRegistries.BLOCK::containsKey);
         for (String error : errors) {
             LOGGER.error("[dawnmine] Progression graph: {}", error);
         }
-        Completeness completeness = active.completeness();
-        LOGGER.info("[dawnmine] Loaded progression graph: {} materials, {} upgrades, {} blocked "
-                        + "(fingerprint {}, unavailable items: {}).",
-                materials.size(), upgrades.size(), blocked.size(),
-                active.fingerprint().substring(0, 12), completeness.unavailableItems().size());
-        for (String line : describeFailures(completeness)) {
-            LOGGER.error("[dawnmine] Progression graph integrity: {}", line);
+        LOGGER.info("[dawnmine] Loaded progression graph: {} of {} materials and {} of {} upgrades apply to "
+                        + "the installed mods (fingerprint {}).",
+                active.materials().size(), materials.size(), active.upgrades().size(), upgrades.size(),
+                active.fingerprint().substring(0, 12));
+    }
+
+    /** Cross-checks the graph with the ore catalog; called once that is fitted to the installed mods. */
+    public static void logIntegrity() {
+        for (String line : describeFailures(active.completeness())) {
+            LOGGER.warn("[dawnmine] Progression graph integrity: {}", line);
         }
     }
 
@@ -535,6 +540,28 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
 
         public boolean itemAvailable(ResourceLocation item) {
             return item != null && BuiltInRegistries.ITEM.getOptional(item).isPresent();
+        }
+
+        /** The part of the graph whose items (and mining blocks) exist here: a material needs its
+         * item and one source, a source its block, an upgrade its output. */
+        ProgressionSnapshot installedOnly(Predicate<ResourceLocation> itemExists,
+                                          Predicate<ResourceLocation> blockExists) {
+            Map<ResourceLocation, Material> kept = new LinkedHashMap<>();
+            for (Material material : materials.values()) {
+                if (material.allItems().stream().noneMatch(itemExists)) continue;
+                List<Source> sources = material.sources().stream()
+                        .filter(source -> source.kind() != SourceKind.MINING
+                                || blockExists.test(location(source.ref().substring(6))))
+                        .toList();
+                if (!sources.isEmpty()) {
+                    kept.put(material.item(), new Material(material.item(), material.tier(),
+                            material.outsideMine(), material.coDrops(), sources, material.sinks(),
+                            material.boundedYield(), material.evidence()));
+                }
+            }
+            return new ProgressionSnapshot(kept,
+                    upgrades.stream().filter(upgrade -> itemExists.test(upgrade.output())).toList(),
+                    blocked.stream().filter(node -> itemExists.test(node.item())).toList(), errors);
         }
 
         /** Upgrades serving a tier whose output item exists in this runtime. */

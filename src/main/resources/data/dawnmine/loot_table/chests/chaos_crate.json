@@ -2,24 +2,125 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 3 },
+      "rolls": {
+        "type": "minecraft:uniform",
+        "min": 2,
+        "max": 3
+      },
       "entries": [
-        { "type": "minecraft:item", "weight": 4, "name": "minecraft:quartz",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 5 } } ] },
-        { "type": "minecraft:item", "weight": 2, "name": "minecraft:diamond",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } ] },
-        { "type": "minecraft:item", "weight": 1, "name": "minecraft:emerald",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } ] },
-        { "type": "minecraft:item", "weight": 1, "name": "minecraft:ancient_debris" },
-        { "type": "minecraft:item", "weight": 1, "name": "born_in_chaos_v1:pieceofdarkmetal" },
-        { "type": "minecraft:item", "weight": 1, "name": "jewelry:jade" },
-        { "type": "minecraft:item", "weight": 1, "name": "jewelry:topaz" },
-        { "type": "minecraft:item", "weight": 2, "name": "minecraft:torch",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 6 } } ] }
+        {
+          "type": "minecraft:item",
+          "weight": 4,
+          "name": "minecraft:quartz",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 2,
+          "name": "minecraft:diamond",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1,
+                "max": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "minecraft:emerald",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1,
+                "max": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "minecraft:ancient_debris"
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 2,
+          "name": "minecraft:torch",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 6
+              }
+            }
+          ]
+        }
+      ],
+      "name": "main"
+    },
+    {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "born_in_chaos_v1"
+        }
+      ],
+      "name": "dawnmine_born_in_chaos_v1",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "born_in_chaos_v1:pieceofdarkmetal"
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 5
+        }
+      ]
+    },
+    {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "jewelry"
+        }
+      ],
+      "name": "dawnmine_jewelry",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "jewelry:jade"
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "jewelry:topaz"
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 6
+        }
       ]
     }
   ]

@@ -38,6 +38,57 @@ public final class DispatchGameTests {
             UUID.fromString("7c1f6f2a-9f6b-4e2a-8d3c-1a5e6b7c8d9f");
     private DispatchGameTests() {}
 
+    @GameTest(template = "empty")
+    public static void itemOfARemovedModIsKeptUntilItsModReturns(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        UUID owner = UUID.randomUUID();
+        CompoundTag saved = locker(owner, lockerSlot(0, "minecraft:diamond"), lockerSlot(3, "gonemod:gem"));
+
+        DispatchData loaded = DispatchData.load(saved, registries);
+        helper.assertTrue(loaded.isAvailable(), "one unknown item closed every locker");
+        helper.assertValueEqual(loaded.unreadableCount(owner), 1, "kept stacks");
+        helper.assertTrue(loaded.contents(owner).get(0).is(Items.DIAMOND), "the readable item was lost");
+        helper.assertTrue(loaded.contents(owner).get(3).isEmpty(), "the unknown item became something else");
+
+        CompoundTag again = loaded.save(new CompoundTag(), registries);
+        DispatchData reloaded = DispatchData.load(again, registries);
+        helper.assertValueEqual(reloaded.unreadableCount(owner), 1, "kept stacks after a second save");
+        helper.assertTrue(again.equals(reloaded.save(new CompoundTag(), registries)), "a second save changed the locker");
+
+        // The mod is back, stood in for by a vanilla id: the stack returns to its own slot.
+        CompoundTag restored = again.copy();
+        restored.getList("players", 10).getCompound(0).getList("unreadable", 10).getCompound(0)
+                .getCompound("item").putString("id", "minecraft:emerald");
+        DispatchData back = DispatchData.load(restored, registries);
+        helper.assertValueEqual(back.unreadableCount(owner), 0, "kept stacks once the mod is back");
+        helper.assertTrue(back.contents(owner).get(3).is(Items.EMERALD), "the stack did not return to its slot");
+        helper.succeed();
+    }
+
+    private static CompoundTag lockerSlot(int slot, String item) {
+        CompoundTag stack = new CompoundTag();
+        stack.putString("id", item);
+        stack.putInt("count", 1);
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("slot", slot);
+        tag.put("item", stack);
+        return tag;
+    }
+
+    private static CompoundTag locker(UUID owner, CompoundTag... slots) {
+        ListTag items = new ListTag();
+        items.addAll(java.util.List.of(slots));
+        CompoundTag player = new CompoundTag();
+        player.putUUID("owner", owner);
+        player.put("items", items);
+        ListTag players = new ListTag();
+        players.add(player);
+        CompoundTag root = new CompoundTag();
+        root.putInt("schema", 1);
+        root.put("players", players);
+        return root;
+    }
+
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "m5b_travel_cursor")
     public static void fullInventoryCursorReachesSurfaceOnLeave(GameTestHelper helper) {
         PreparedFixture.awaitPrepared(helper,

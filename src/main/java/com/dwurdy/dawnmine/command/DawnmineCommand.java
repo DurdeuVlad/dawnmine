@@ -97,7 +97,7 @@ public final class DawnmineCommand {
                 .then(literal("unbind").requires(src -> src.hasPermission(ADMIN_LEVEL))
                         .executes(ctx -> teleporterUnbind(ctx.getSource()))));
 
-        root.then(literal("setup").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("setup").requires(DawnmineCommand::mayRunSetup)
                 .executes(ctx -> setupUsage(ctx.getSource()))
                 .then(literal("guide").executes(ctx -> setupGuide(ctx.getSource())))
                 .then(literal("validate").executes(ctx -> validate(ctx.getSource())))
@@ -129,7 +129,7 @@ public final class DawnmineCommand {
                         .then(literal("save").executes(ctx -> overridesSave(ctx.getSource())))
                         .then(literal("reload").executes(ctx -> overridesReload(ctx.getSource())))));
 
-        root.then(literal("recover").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("recover").requires(DawnmineCommand::mayRunSetup)
                 .executes(ctx -> recoverCheck(ctx.getSource()))
                 .then(literal("check").executes(ctx -> recoverCheck(ctx.getSource())))
                 .then(literal("repair").executes(ctx -> recoverRepair(ctx.getSource()))));
@@ -171,6 +171,13 @@ public final class DawnmineCommand {
     // ------------------------------------------------------------------
     // help / status
     // ------------------------------------------------------------------
+
+    /** Operators, and the host of a single-player world even without cheats: nobody else could open
+     * the mine there, and setup and recovery give the player nothing. */
+    private static boolean mayRunSetup(CommandSourceStack src) {
+        return src.hasPermission(ADMIN_LEVEL) || src.getEntity() instanceof ServerPlayer player
+                && src.getServer().isSingleplayerOwner(player.getGameProfile());
+    }
 
     private static int help(CommandSourceStack src) {
         List<String> lines = new ArrayList<>();
@@ -220,7 +227,8 @@ public final class DawnmineCommand {
             lines.add("If anything goes wrong, '/dawnmine recover repair' is the safe fix.");
         } else {
             lines.add("");
-            lines.add("If the mine is closed, ask a server operator to run setup.");
+            lines.add(mayRunSetup(src) ? "If this world has no mine yet, run '/dawnmine setup initialize'."
+                    : "If the mine is closed, ask a server operator to run setup.");
         }
         MineMessages.tellLines(src, lines);
         return 1;
@@ -267,7 +275,7 @@ public final class DawnmineCommand {
                 : OreCatalog.describe(oreCatalog)));
         ProgressionGraph.ProgressionSnapshot graph = ProgressionGraph.active();
         lines.add("Progression graph: " + graph.adminSummary()
-                + (graph.completeness().complete() ? " (integrity ok)" : " (integrity issues — see '/dawnmine progression')"));
+                + (graph.completeness().complete() ? " (integrity ok)" : " (integrity issues, see '/dawnmine progression')"));
         lines.add("Active region: chunks [" + data.boundMinChunkX() + ", " + data.boundMinChunkZ()
                 + "] to [" + data.boundMaxChunkX() + ", " + data.boundMaxChunkZ() + "]");
         lines.add("Arrival: " + (data.mineArrival() == null ? "(not set)" : MineManager.describePos(data.mineArrival()))
@@ -295,6 +303,10 @@ public final class DawnmineCommand {
         lines.add("Netherrack: " + (DawnmineConfig.netherrackEnabled()
                 ? "enabled, 1 attempt per " + DawnmineConfig.netherrackColumnInterval() + " eligible columns (deepest region only)"
                 : "off (default)"));
+        String foreman = com.dwurdy.dawnmine.encounter.ForemanBoss.whereabouts(src.getServer());
+        if (!foreman.isEmpty()) {
+            lines.add(foreman);
+        }
         lines.add("Next steps: '/dawnmine setup validate' for checks, '/dawnmine help' for commands.");
         MineMessages.tellLines(src, lines);
         return 1;
@@ -327,7 +339,7 @@ public final class DawnmineCommand {
             lines.add("");
             lines.add(title + ":");
             for (ProgressionGraph.Upgrade upgrade : hints) {
-                lines.add("  - " + upgrade.output() + " — " + firstSentence(upgrade.solves()));
+                lines.add("  - " + upgrade.output() + ": " + firstSentence(upgrade.solves()));
             }
         }
         if (!src.hasPermission(ADMIN_LEVEL)) {
@@ -450,11 +462,15 @@ public final class DawnmineCommand {
                         + " It opens automatically when preparation finishes.");
                 return;
             }
-            MineMessages.tell(src, "The Dawnmine is open! Right-click the surface teleporter "
-                    + "to arrive in the underground hub. '/dawnmine enter' is also available.");
+            MineMessages.tell(src, "The Dawnmine is open! Use '/dawnmine enter'"
+                    + (manager.teleporterLanding().isPresent() ? " or right-click the surface teleporter." : "."));
+            String foreman = com.dwurdy.dawnmine.encounter.ForemanBoss.whereabouts(src.getServer());
+            if (!foreman.isEmpty()) {
+                MineMessages.tell(src, foreman);
+            }
         } else if (status == RunStatus.RESETTING) {
             MineMessages.tell(src, "The Dawnmine is resetting for a new day - "
-                    + "it reopens in a few minutes with a fresh run.");
+                    + "a fresh run opens when the new caves are ready, and everyone is told.");
         } else {
             MineMessages.tell(src, "The Dawnmine isn't open right now. "
                     + "A server operator can open it with '/dawnmine setup initialize'.");

@@ -83,6 +83,7 @@ public final class OreBreakAudit {
         int tested = 0;
         try {
             List<OreCatalog.Entry> entries = OreCatalog.active().entries().values().stream()
+                    .filter(entry -> !OreCatalog.active().discovered().contains(entry.blockId()))
                     .sorted(Comparator.comparing(entry -> entry.blockId().toString())).toList();
             for (OreCatalog.Entry entry : entries) {
                 BlockState state = OreCatalog.active().blockState(entry);
