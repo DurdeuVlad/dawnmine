@@ -81,6 +81,8 @@ public final class MineGenerator {
     private static final double ENCOUNTER_APPROACH_DISTANCE_SQ = 56.0 * 56.0;
     /** The run whose caves are known to be planned; empty until then. */
     private String cavesPlannedRunId = "";
+    /** True while no run is being prepared and every chunk request has been let go. */
+    private boolean idle;
     private static final TopoPos ARRIVAL = new TopoPos(
             MineManager.ARRIVAL.getX(), MineManager.ARRIVAL.getY(), MineManager.ARRIVAL.getZ());
     private static final String GEOMETRY_VERSION = "dawnmine-cave-layer-v1";
@@ -207,9 +209,13 @@ public final class MineGenerator {
         // Preparation (and everything else the generator does) stops dead
         // while a reset transaction owns the mine - not just on status.
         if (data.status() != RunStatus.READY || data.resetInProgress()) {
-            releaseChunkRequests();
+            if (!idle) { // once: nothing requests chunks again before the mine is ready
+                releaseChunkRequests();
+                idle = true;
+            }
             return;
         }
+        idle = false;
 
         long tick = server.getTickCount();
         if (topology == null || !loadedRunId.equals(data.runId())
