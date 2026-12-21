@@ -164,9 +164,11 @@ public final class OreBreakAudit {
                     failures.add(entry.blockId() + ": suitable-tool break produced no item or entity outcome");
                 }
                 ResourceLocation testedToolId = BuiltInRegistries.ITEM.getKey(correctTool);
-                if (entry.requiresCorrectTool() && !testedToolId.equals(entry.minimumTestedTool())) {
-                    failures.add(entry.blockId() + ": minimum tested tool differs from catalog metadata (expected "
-                            + entry.minimumTestedTool() + ", got " + testedToolId + ")");
+                // packs move ores between pickaxe tiers by tag; only a catalog tool that fails is an error
+                if (entry.requiresCorrectTool() && suitableTools.stream().noneMatch(
+                        tool -> BuiltInRegistries.ITEM.getKey(tool).equals(entry.minimumTestedTool()))) {
+                    failures.add(entry.blockId() + ": the catalog tool does not harvest this block (expected "
+                            + entry.minimumTestedTool() + ", weakest that works is " + testedToolId + ")");
                 }
                 if (!entry.requiresCorrectTool() && !entry.minimumTestedTool().toString().equals("minecraft:air")) {
                     failures.add(entry.blockId() + ": catalog declares a tool but runtime block does not require one");
