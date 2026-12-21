@@ -315,6 +315,20 @@ public final class CaveTerrain {
                 });
     }
 
+    /** True once the caves of a seed are planned (or their planning failed, which the caller then sees);
+     * starts the planning in the background when nobody did yet. */
+    public static boolean plannedOrStarted(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> stackFuture;
+        synchronized (CACHE) {
+            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        if (stackFuture == null) {
+            prepareAsync(seed, shellRadiusChunks);
+            return false;
+        }
+        return stackFuture.isDone();
+    }
+
     /** Rock variety for the floor and ceiling surfaces a player actually sees: layer 0 mixes in
      * cobblestone, a mossy ("moist") variant, andesite, granite and the odd dirt patch instead of
      * plain stone throughout; layer 3 (the nether layer) is netherrack with basalt patches instead
