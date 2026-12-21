@@ -252,11 +252,12 @@ public final class DawnmineCommand {
                 + (data.activeGenerationSegment().isEmpty() ? "(none)"
                         : data.activeGenerationSegment() + " at operation " + data.activeGenerationCursor()));
         var prep = manager.preparationProgress();
-        lines.add("Preparation: " + (prep.complete() ? "complete - all " + prep.expected()
-                + " expected segments generated; entry open"
+        lines.add("Preparation: " + (manager.preparationComplete() ? "complete - all " + prep.expected()
+                + " expected segments generated and the whole shell pregenerated; entry open"
                 : prep.expected() == 0 ? "not started or unavailable (entry closed)"
-                        : "in progress " + prep.completed() + "/" + prep.expected()
-                                + " segments (" + prep.percent() + "%); entry closed until complete"));
+                        : "in progress: " + prep.completed() + "/" + prep.expected()
+                                + " segments, terrain " + manager.pregenPercent()
+                                + "% pregenerated; entry closed until both finish"));
         lines.add("Shared checkpoints: " + data.checkpointStations().size());
         lines.add("Boundary shell: " + DawnmineConfig.mineRegionRadiusChunks()
                 + " chunks, generated before each chunk becomes available");
@@ -301,7 +302,7 @@ public final class DawnmineCommand {
 
     private static int rewardStatus(CommandSourceStack src) {
         MineMessages.tell(src, "Configured mine combat bonuses: " + MineRewardCatalog.adminSummary());
-        MineMessages.tell(src, "These per-encounter rates are configurable by data pack; final balance is subject to M8 playtests.");
+        MineMessages.tell(src, "These per-encounter rates are configurable by data pack; final balance is still being tuned in playtests.");
         return 1;
     }
 
@@ -389,16 +390,37 @@ public final class DawnmineCommand {
             return 0;
         }
         List<MineRunData.CheckpointStation> stations = data.checkpointStations();
+        if (src.hasPermission(ADMIN_LEVEL)) {
+            com.dwurdy.dawnmine.cave.CheckpointSites planned = MineManager.get(src.getServer()).plannedCheckpoints();
+            if (planned != null) {
+                List<String> missing = new ArrayList<>();
+                for (com.dwurdy.dawnmine.cave.CheckpointSites.Site site : planned.sites()) {
+                    if (data.checkpointStation(site.id()) == null) {
+                        missing.add(site.label() + " at y " + site.y());
+                    }
+                }
+                MineMessages.tell(src, "[staff] " + stations.size() + " of " + planned.sites().size()
+                        + " checkpoints found this run." + (missing.isEmpty() ? "" : " Not found yet, first "
+                        + Math.min(6, missing.size()) + ":"));
+                for (String line : missing.subList(0, Math.min(6, missing.size()))) {
+                    MineMessages.tell(src, "[staff]   " + line);
+                }
+            }
+        }
         if (stations.isEmpty()) {
-            MineMessages.tell(src, "No checkpoints have been generated yet. Explore the current route; "
-                    + "stations unlock for everyone when their rooms are built.");
+            MineMessages.tell(src, "Nobody has reached a checkpoint yet this run. Every staircase down "
+                    + "ends at one: a timber pad with a barrel and a lodestone. The first player to step on it "
+                    + "opens it for everyone.");
             return 1;
         }
-        MineMessages.tell(src, "Shared checkpoints (available to everyone this run):");
+        MineMessages.tell(src, "Shared checkpoints (found this run, open to everyone):");
+        stations = stations.stream()
+                .sorted(java.util.Comparator.comparingInt(MineRunData.CheckpointStation::depth)
+                        .thenComparing(MineRunData.CheckpointStation::id))
+                .toList();
         for (MineRunData.CheckpointStation station : stations) {
-            MineMessages.tell(src, "  " + station.id() + " — " + station.label() + ", "
-                    + station.region() + ", about " + station.depth() + " blocks below the entrance; "
-                    + "travel: /dawnmine checkpoint " + station.id());
+            MineMessages.tell(src, "  " + station.label() + ", about " + station.depth()
+                    + " blocks below the hub: /dawnmine checkpoint " + station.id());
         }
         MineMessages.tell(src, "Bank/extract with '/dawnmine leave', or pick a deeper station to push onward.");
         return 1;
@@ -423,9 +445,8 @@ public final class DawnmineCommand {
         RunStatus status = manager.data().status();
         if (status.entryAllowed() && !manager.data().resetInProgress()) {
             if (!manager.preparationComplete()) {
-                var prep = manager.preparationProgress();
-                MineMessages.tell(src, "The Dawnmine is still being prepared for today's run"
-                        + (prep.expected() > 0 ? " - " + prep.percent() + "% done." : ".")
+                MineMessages.tell(src, "The Dawnmine is still being prepared for today's run - "
+                        + manager.preparationPercent() + "% done."
                         + " It opens automatically when preparation finishes.");
                 return;
             }
@@ -462,8 +483,7 @@ public final class DawnmineCommand {
         MineManager.EnterOutcome outcome = MineManager.get(src.getServer()).enter(player);
         switch (outcome.result()) {
             case ENTERED -> {
-                MineMessages.tell(src, "Welcome to the Dawnmine! This run is shared with everyone.");
-                MineMessages.tell(src, "Use '/dawnmine leave' to return to the surface.");
+                MineMessages.tell(src, outcome.detail());
             }
             case ALREADY_INSIDE -> MineMessages.tell(src, "You're already inside the Dawnmine. "
                     + "Use '/dawnmine leave' to head back.");
@@ -663,26 +683,32 @@ public final class DawnmineCommand {
                 + (ready ? " (run " + data.runId() + ")" : " - creates the shared mine; safe to re-run"));
         if (!ready) {
             lines.add("         The whole mine is generated before entry - watch '/dawnmine status' until");
-            lines.add("         Preparation shows complete; players are admitted only afterwards.");
+            lines.add("         Preparation shows complete (" + manager.preparationPercent()
+                    + "% now); players are admitted only afterwards.");
             if (data.status() == RunStatus.FAILED) {
                 lines.add("         Run is FAILED: '/dawnmine recover check' then '/dawnmine recover repair'.");
             }
-            MineMessages.tellLines(src, lines);
-            return 0;
         }
+        // Linking the teleporter does not depend on preparation, so it is
+        // always listed: admins can do it while the mine is still generating.
         boolean bound = com.dwurdy.dawnmine.run.TeleporterData.get(src.getServer()).binding() != null;
-        lines.add((bound ? " [done] " : " [next] ") + "4. Surface teleporter linked");
+        lines.add((bound ? " [done] " : " [next] ") + "4. Surface teleporter linked"
+                + (bound || ready ? "" : " (you can do this while the mine prepares)"));
         if (!bound) {
             lines.add("         Place a lodestone in the overworld with a safe floor and two blocks");
             lines.add("         of air beside it. Stand within six blocks and run in-game:");
             lines.add("         '/dawnmine teleporter bind <x> <y> <z>'. The mod builds no overworld blocks.");
+        }
+        lines.add(" [todo] 5. Right-click the surface lodestone: arrive INSIDE the underground hub.");
+        lines.add("         Try the private Dispatch barrel, follow the east gateway into the caves,");
+        lines.add("         and right-click the hub lodestone to return. '/dawnmine leave' is emergency escape.");
+        lines.add(" [todo] 6. Check the daily reset is armed: '/dawnmine reset status'.");
+        if (!ready || !bound) {
+            lines.add("");
+            lines.add("Re-run '/dawnmine setup guide' after each step to see what is left.");
             MineMessages.tellLines(src, lines);
             return 0;
         }
-        lines.add(" [todo] 5. Right-click the surface lodestone: arrive INSIDE the underground hub.");
-        lines.add("         Try the private Dispatch barrel, follow the east cave gateway,");
-        lines.add("         and right-click the hub lodestone to return. '/dawnmine leave' is emergency escape.");
-        lines.add(" [todo] 6. Check the daily reset is armed: '/dawnmine reset status'.");
         lines.add("");
         lines.add("Setup complete - tell testers to run '/dawnmine help'.");
         lines.add("If anything breaks later: '/dawnmine recover check' then '/dawnmine recover repair'.");

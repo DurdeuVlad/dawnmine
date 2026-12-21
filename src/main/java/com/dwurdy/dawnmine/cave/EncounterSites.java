@@ -47,6 +47,7 @@ public final class EncounterSites {
 
     public static EncounterSites plan(CaveStack stack, Landmarks landmarks, long seed) {
         EncounterSites out = new EncounterSites();
+        CheckpointSites stations = CheckpointSites.plan(stack);
         for (int layer = 0; layer < stack.layers(); layer++) {
             CaveSheet sheet = stack.sheet(layer);
             for (int cz = Math.floorDiv(sheet.minZ(), CELL); cz <= Math.floorDiv(sheet.maxZ(), CELL); cz++) {
@@ -59,7 +60,7 @@ public final class EncounterSites {
                     for (int attempt = 0; attempt < 25; attempt++) {
                         int x = cx * CELL + rng.nextInt(CELL);
                         int z = cz * CELL + rng.nextInt(CELL);
-                        if (sheet.isOpen(x, z) && sheet.heightAt(x, z) >= 4
+                        if (sheet.isOpen(x, z) && sheet.heightAt(x, z) >= 4 && !stations.near(layer, x, z, CheckpointSites.CLEARANCE)
                                 && Math.abs(x) + Math.abs(z) >= HUB_CLEARANCE && !Rock.protectedColumn(x, z)) {
                             out.add(new Site(id(layer, x, z), layer, REGIONS[layer],
                                     x, sheet.floorAt(x, z) + 1, z, "patrol"));

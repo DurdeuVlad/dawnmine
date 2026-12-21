@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "standard",
   "pack": "Rustic Craft 2 2.2.2 pinned server pack (docs/reports/M0-server-mods.sha256)",
-  "summary": "Durable equipment and depth progression for the shared Dawnmine. Every material has a repeatable bounded source and a sink; every upgrade names the earlier-depth problem it solves and the different deeper problem it does not solve. Pack claims cite M0 audit artifacts or pinned-JAR recipe/loot resources.",
+  "summary": "Durable equipment and depth progression for the shared Dawnmine. Every material has a repeatable bounded source and a sink; every upgrade names the earlier-depth problem it solves and the different deeper problem it does not solve. Pack claims cite the pack audit or pinned-JAR recipe/loot resources.",
   "materials": [
     {
       "item": "minecraft:coal",
@@ -30,7 +30,7 @@
         {"kind": "mining", "ref": "block:minecraft:deepslate_copper_ore"}
       ],
       "sinks": [
-        {"kind": "mechanic", "ref": "Copper ingots feed Create machinery work and magistuarmory copper-tier gear (e.g. magistuarmory:copper_kiteshield, verified in M0 candidate index)."}
+        {"kind": "mechanic", "ref": "Copper ingots feed Create machinery work and magistuarmory copper-tier gear (e.g. magistuarmory:copper_kiteshield, verified in the pack recipe index)."}
       ],
       "boundedYield": "Same upper-field bound as coal: at most 30 copper ore blocks per run (combined weight 8 of 33).",
       "evidence": [
@@ -242,7 +242,7 @@
         {"kind": "recipe", "ref": "overgeared:steel_pickaxe_to_diamond_pickaxe", "output": "minecraft:diamond_pickaxe"},
         {"kind": "recipe", "ref": "overgeared:diamond_upgrade_smithing_template", "output": "overgeared:diamond_upgrade_smithing_template"}
       ],
-      "boundedYield": "At most 28 diamond ore blocks per run (7 chaos fields x 2 veins x vein cap 2, combined weight 4 of 13 chaos resource weight), plus the bounded chaos combat bonus: 2% over at most 16 alive tracked hostiles (~0.32 diamond expected). The verified termite-shard route is a blocked node until infected ore is placed in the configured mine. Diamond income is intentionally scarce; M8 owns the group-rate tuning.",
+      "boundedYield": "At most 28 diamond ore blocks per run (7 chaos fields x 2 veins x vein cap 2, combined weight 4 of 13 chaos resource weight), plus the bounded chaos combat bonus: 2% over at most 16 alive tracked hostiles (~0.32 diamond expected). The verified termite-shard route is a blocked node until infected ore is placed in the configured mine. Diamond income is intentionally scarce; group rates are still being tuned.",
       "evidence": [
         "data/dawnmine/ore_catalog/standard.json (iron-pickaxe minimum)",
         "data/dawnmine/mine_rewards/standard.json (chaos reward minecraft:diamond 2%)",
@@ -353,7 +353,7 @@
       "output": "minecraft:iron_pickaxe",
       "recipe": "overgearedspartan:iron/weapons/pickaxe",
       "inputs": ["overgeared:iron_pickaxe_head x1 (forged from overgeared:heated_iron_ingot)", "spartan_weaponry_unofficial:handle x1"],
-      "solves": "Upper iron and zinc ore require an iron-tier pick (ore-catalog minimum verified by M3 player-break tests); without one a run can only work coal, copper, sulfur, truffle and stone-tool nodes, so a first visit is useful but iron-poor.",
+      "solves": "Upper iron and zinc ore require an iron-tier pick (ore-catalog minimum verified by player-break tests); without one a run can only work coal, copper, sulfur, truffle and stone-tool nodes, so a first visit is useful but iron-poor.",
       "doesNotSolve": "Does not harvest anything deeper than iron tier — ancient debris still refuses it and infected diamond ores trigger their termite summon regardless of tool; it also gives no combat answer to decrepit_skeleton pursuit while mining.",
       "verification": "verified",
       "evidence": [
@@ -368,7 +368,7 @@
       "output": "magistuarmory:steel_shortsword",
       "recipe": "overgeared_epic_knights:crafting/shortsword/steel_shortsword",
       "inputs": ["overgeared_epic_knights:steel_shortsword_blade x1 (forged on the anvil from steel; steel via magistuarmory:furnace/steel_ingot_blasting or overgeared crude-steel alloying)", "magistuarmory:hilt x1"],
-      "solves": "Upper-tier decrepit_skeleton pursuit wears out starter weapons across a full push; runtime-verified steel durability (longsword class 1000 vs iron 600 in the M0 startup log) lets one sidearm survive into middle depth.",
+      "solves": "Upper-tier decrepit_skeleton pursuit wears out starter weapons across a full push; runtime-verified steel durability (longsword class 1000 vs iron 600 in the pack startup log) lets one sidearm survive into middle depth.",
       "doesNotSolve": "Middle bone_imp armored pairs still force target focus and kiting around junctions; the sword adds no armor, no harvest tier, and no answer to being cornered.",
       "verification": "verified",
       "evidence": [
@@ -413,7 +413,7 @@
       "recipe": "overgeared_epic_knights:crafting/shortsword/silver_shortsword",
       "inputs": ["overgeared_epic_knights:silver_shortsword_blade x1 (forged from silver; silver via werewolves:silver_ingot_from_blasting_raw_silver)", "magistuarmory:hilt x1"],
       "solves": "Silver ore is stone-tool accessible and also a middle combat bonus, so a team short on iron can still field a dedicated weapon; the pack ships a full silver gear line for any creature with a silver weakness.",
-      "doesNotSolve": "M0 could not verify which configured mine mob is silver-weak, so it is not a proven counter to decrepit_skeleton, bone_imp, or the diamond termite; silver durability (350-420 class) is below steel and does not replace it.",
+      "doesNotSolve": "The pack audit could not verify which configured mine mob is silver-weak, so it is not a proven counter to decrepit_skeleton, bone_imp, or the diamond termite; silver durability (350-420 class) is below steel and does not replace it.",
       "verification": "candidate",
       "evidence": [
         "overgeared_epic_knights-1.21.1-1.1.0.jar data/overgeared_epic_knights/recipe/crafting/shortsword/silver_shortsword.json (blade + hilt — runtime recipe id verified by RecipeManager sweep)",
@@ -486,7 +486,7 @@
     {
       "item": "born_in_chaos_v1:diamond_termite_shard",
       "neededFor": "born_in_chaos_v1:diamond_thermite_shard_k (9 shards -> minecraft:diamond): the verified combat-funded diamond route for teams short on vein luck",
-      "reason": "A termite only spawns when a player breaks born_in_chaos_v1 infected diamond ore, and the M2c/M3 ore planner places resource-kind catalog entries only — encounter-kind infected ores are catalogued and registry-verified but never placed in the configured mine. The summon procedure, shard loot table, and recipe are artifact-verified, yet the repeatable in-mine source does not exist today. Recorded as a gap; the placement decision belongs to M8 encounter/content work rather than a fabricated reward here.",
+      "reason": "A termite only spawns when a player breaks born_in_chaos_v1 infected diamond ore, and the ore planner places resource-kind catalog entries only — encounter-kind infected ores are catalogued and registry-verified but never placed in the configured mine. The summon procedure, shard loot table, and recipe are artifact-verified, yet the repeatable in-mine source does not exist today. Recorded as a gap; the placement decision belongs to M8 encounter/content work rather than a fabricated reward here.",
       "evidence": [
         "born_in_chaos_[Neoforge]_1.21.1_1.7.6.jar data/born_in_chaos_v1/loot_table/entities/diamond_termite.json + recipe/diamond_thermite_shard_k.json",
         "M0-native-loot-smoke.md + M4a-encounter-validation.md (procedure and shard drop verified on a placed block)",
@@ -497,7 +497,7 @@
     {
       "item": "born_in_chaos_v1:monster_skin",
       "neededFor": "born_in_chaos_v1:armor_plate_from_dark_metal_k (dark metal armor plate: dark_metal_ingot + monster_skin)",
-      "reason": "Verified pack sources (nightmare_stalker, dread_hound, dire_hound_leader entity tables) are not in the configured mine encounter profile, which currently schedules only decrepit_skeleton and bone_imp. Dark metal armor is unreachable from configured mine content; M8 encounter decisions must unblock or redesign it. Not fabricated as a mine reward.",
+      "reason": "Verified pack sources (nightmare_stalker, dread_hound, dire_hound_leader entity tables) are not in the configured mine encounter profile, which currently schedules only decrepit_skeleton and bone_imp. Dark metal armor is unreachable from configured mine content until the encounter profile adds a source. Not fabricated as a mine reward.",
       "evidence": [
         "born_in_chaos_[Neoforge]_1.21.1_1.7.6.jar loot_table/entities/{nightmare_stalker,dread_hound,dire_hound_leader}.json",
         "data/dawnmine/encounters/standard.json (configured compositions)"
@@ -517,6 +517,6 @@
     "Spawn-side guidance: /dawnmine help and /dawnmine status point players at the shared run; this graph's upgrade list is exposed read-only to players via /dawnmine progression.",
     "In-world signals: ore catalog minimum tools make harvest gates readable at the block; encounter composition threat/counterplay text is logged server-side and surfaced in admin/status output.",
     "Recipe discovery rides the pack's own recipe book/JEI — no custom items were added, so nothing outside pack-native discovery is required.",
-    "Banked-material persistence is player inventory plus the Foreman's Dispatch locker (M5b, landed); the audit's verified persistent store is an ordinary surface chest, which models the same player-owned, outside-run-state guarantee."
+    "Banked-material persistence is player inventory plus the Foreman's Dispatch locker; the audit's verified persistent store is an ordinary surface chest, which models the same player-owned, outside-run-state guarantee."
   ]
 }

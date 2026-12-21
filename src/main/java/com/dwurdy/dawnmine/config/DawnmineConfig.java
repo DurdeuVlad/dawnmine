@@ -50,8 +50,8 @@ public final class DawnmineConfig {
 
         RESET_HOUR = builder.comment(
                         "Local hour (0-23) when the shared mine resets each day.",
-                        "Default 6 = 06:00. The reset scheduler itself arrives in M7;",
-                        "this value is recorded now and shown to operators in '/dawnmine status'.")
+                        "Default 6 = 06:00. Changing it never resets the mine on the spot:",
+                        "the next reset is the next time the new hour comes round, with its warnings.")
                 .defineInRange("resetHour", 6, 0, 23);
 
         RESET_MINUTE = builder.comment("Local minute (0-59) of the daily reset, combined with resetHour.")
@@ -78,7 +78,7 @@ public final class DawnmineConfig {
                         "When enabled, generation may place at most one attempt per",
                         "netherrackColumnInterval eligible 16x16 chunk columns in the deepest",
                         "configured region only, with at most one cluster of three blocks per",
-                        "column. Netherrack placement is applied by M2b; no config value can make",
+                        "column. Netherrack placement is applied at generation; no config value can make",
                         "Netherrack more common or shallower than the hard bounds.")
                 .define("netherrackEnabled", false);
 
@@ -97,20 +97,21 @@ public final class DawnmineConfig {
                         "Must match shell_radius_chunks in data/dawnmine/dimension/mine.json.",
                         "A mismatch fails mine setup closed; changing the radius after chunks exist",
                         "requires a fresh mine dimension so an old shell cannot remain inside it.",
-                        "Recorded as the cleanup ownership boundary for M2 generation.",
+                        "Recorded as the cleanup ownership boundary for mine generation.",
                         "Changes apply when the next run is initialized; they never resize",
                         "the currently active run.")
                 .defineInRange("mineRegionRadiusChunks", 64, REGION_RADIUS_MIN, REGION_RADIUS_MAX);
 
         STRUCTURE_SITES = builder.comment(
                         "Optional structure integration: 'modid:structure_id=N' entries",
-                        "placed deterministically at run-seeded sites after preparation",
-                        "completes. Structures for mods that are not installed are",
-                        "skipped with a log line, so pack owners can add entries for",
-                        "any mod structure without code changes.",
-                        "Every placement must fit inside the mine shell, stay below y64,",
-                        "and must not overlap the hub reserve, node rooms, safe zones,",
-                        "checkpoint stations, or another placed structure.")
+                        "placed once per run, at run-seeded spots on open cave floors,",
+                        "when the mine finishes preparing. Structures for mods that are",
+                        "not installed are skipped with a log line, so pack owners can",
+                        "add entries for any mod structure without code changes.",
+                        "Every placement must fit inside one cave layer, stay below y64,",
+                        "open onto a cave, and keep clear of the hub, staircases,",
+                        "checkpoint pads, landmarks, loot spots, safe zones and other",
+                        "placed structures. Changes apply from the next run.")
                 .defineList("structureSites",
                         List.of("minecraft:mineshaft=5",
                                 "valhelsia_structures:deep_spawner_room=2",

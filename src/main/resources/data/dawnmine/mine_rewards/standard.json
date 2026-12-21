@@ -25,7 +25,7 @@
       "chanceBasisPoints": 200,
       "minCount": 1,
       "maxCount": 1,
-      "purpose": "Rare input toward diamond equipment; the exact strength of this step is reserved for M8 group balance review.",
+      "purpose": "Rare input toward diamond equipment; the exact strength of this step is still being balanced in group playtests.",
       "sourceAndSink": "Mine-only chaos-region encounters; use in the pack's diamond equipment recipes. Existing Diamond Termite shard drops are unchanged and receive no second bonus."
     }
   ]

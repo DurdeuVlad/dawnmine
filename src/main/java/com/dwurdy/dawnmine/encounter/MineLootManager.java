@@ -56,6 +56,10 @@ public final class MineLootManager {
         resolveNearbyNow(server);
     }
 
+    /** Largest height difference (blocks) at which a loot site resolves: within one layer's
+     * floor variation, never across the rock between layers. */
+    static final int RESOLVE_HEIGHT = 24;
+
     /** The real work, with the tick-rate gate removed so GameTests can call it directly. */
     public static void resolveNearbyNow(MinecraftServer server) {
         ServerLevel mine = server.getLevel(MineManager.MINE_DIMENSION);
@@ -67,6 +71,8 @@ public final class MineLootManager {
         if (sites == null) return;
         for (ServerPlayer player : mine.players()) {
             for (LootSites.Site site : sites.near(player.getBlockX(), player.getBlockZ(), RESOLVE_RADIUS)) {
+                // Same layer only: a vault guard must not wake for a player on the layer above or below.
+                if (Math.abs(site.y() - player.getBlockY()) > RESOLVE_HEIGHT) continue;
                 resolveOne(server, mine, data, sites, site, data.seed());
             }
         }
