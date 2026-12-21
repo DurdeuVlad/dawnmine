@@ -89,8 +89,11 @@ public final class MineProtectionEvents {
 
         ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(event.getState().getBlock());
         MineRunData data = MineManager.get(level.getServer()).data();
+        // The caves write their veins straight into the chunk, without a record per block. No record is
+        // needed: players cannot place blocks here, so any ore outside the safe zones is the mine's own.
         boolean allowed = OreCatalog.active().entry(blockId).isPresent()
-                && data.isGeneratedMineOre(level, event.getPos(), blockId)
+                && (data.isGeneratedMineOre(level, event.getPos(), blockId)
+                        || !data.isInSafeZone(level, event.getPos()))
                 || isLeftByAnotherMod(event.getState(), blockId);
         if (!allowed) {
             event.setCanceled(true);

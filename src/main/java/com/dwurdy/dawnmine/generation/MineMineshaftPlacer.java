@@ -97,6 +97,7 @@ final class MineMineshaftPlacer {
     private int placed;
     private int specIndex;
     private boolean finished;
+    private final ShapeSettlingLevel settling;
 
     // The entry being placed.
     private SiteSpec spec;
@@ -122,10 +123,11 @@ final class MineMineshaftPlacer {
         this.runId = data.runId();
         this.stack = stack;
         this.noise = noise;
+        this.settling = new ShapeSettlingLevel(mine);
         this.shell = noise.shellRadiusChunks();
         this.landmarks = CaveTerrain.landmarks(stack, data.seed());
         this.loot = CaveTerrain.lootSites(stack, data.seed());
-        this.stations = com.dwurdy.dawnmine.cave.CheckpointSites.plan(stack);
+        this.stations = CaveTerrain.checkpoints(stack, data.seed());
         this.specs = configuredSites().iterator();
     }
 
@@ -306,7 +308,7 @@ final class MineMineshaftPlacer {
             try {
                 mine.getChunk(chunk.x, chunk.z); // pregenerated: a disk read at most
                 writing.start().placeInChunk(
-                        mine, mine.structureManager(), noise, writing.random().fork(),
+                        settling.view(), mine.structureManager(), noise, writing.random().fork(),
                         new BoundingBox(
                                 chunk.getMinBlockX(), mine.getMinBuildHeight(), chunk.getMinBlockZ(),
                                 chunk.getMaxBlockX(), mine.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()),
@@ -318,6 +320,7 @@ final class MineMineshaftPlacer {
             }
             return;
         }
+        settling.settle();
         int chests = dressChests(mine, writing.box(), data, writing.layer());
         placed++;
         specPlaced++;
@@ -596,6 +599,7 @@ final class MineMineshaftPlacer {
                             && e.getValue() instanceof net.minecraft.world.RandomizableContainer container) {
                         ((net.minecraft.world.Container) container).clearContent();
                         container.setLootTable(table, data.seed() ^ e.getKey().asLong());
+                        e.getValue().setChanged();
                         dressed++;
                     }
                 }

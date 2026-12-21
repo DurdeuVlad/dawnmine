@@ -99,6 +99,9 @@ public final class MineLootManager {
         };
         container.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, CHEST_LOOT_TABLES[tier]),
                 seed ^ com.dwurdy.dawnmine.cave.CaveStack.key(site.x(), site.z()));
+        // Setting a loot table does not mark the chunk for saving: without this, a chest that nobody
+        // opened before its chunk unloaded comes back empty, and its claim keeps it empty.
+        container.setChanged();
         data.claimEncounterSite(claim);
         LOGGER.debug("[dawnmine] Attached loot table for {} at {}", site.id(), pos);
         // A vault's anchor box also wakes its guard, the first time it is opened - reuses the

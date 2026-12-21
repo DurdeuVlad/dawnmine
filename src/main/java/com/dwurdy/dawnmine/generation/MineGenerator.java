@@ -692,7 +692,7 @@ public final class MineGenerator {
             if (bucket > lastPregenProgressBucket && bucket > 0) {
                 lastPregenProgressBucket = bucket;
                 com.dwurdy.dawnmine.command.MineMessages.notifyAdmins(server, net.minecraft.commands.Commands.LEVEL_GAMEMASTERS,
-                        "Daily mine reset: pregeneration " + (bucket * 10) + "% done (" + pregenCompletedCount + "/"
+                        "Dawnmine: " + (bucket * 10) + "% of the new mine is built (" + pregenCompletedCount + "/"
                                 + totalColumns + " columns).");
             }
         }

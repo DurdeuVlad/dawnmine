@@ -297,7 +297,7 @@ public final class ForemanBoss {
     }
 
     private static void callNightShift(ServerLevel mine, Mob boss) {
-        int crew = Math.min(8, 2 + FIGHTERS.size());
+        int crew = Math.min(6, 1 + FIGHTERS.size());
         int came = 0;
         for (int attempt = 0; attempt < crew * 8 && came < crew; attempt++) {
             BlockPos pos = boss.blockPosition().offset(boss.getRandom().nextInt(13) - 6, 0, boss.getRandom().nextInt(13) - 6);
@@ -313,7 +313,7 @@ public final class ForemanBoss {
                 miner.setBaby(false);
                 miner.setCustomName(Component.literal("Night Shift Miner").withStyle(ChatFormatting.YELLOW));
                 miner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
-                miner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+                miner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_PICKAXE));
                 miner.setDropChance(EquipmentSlot.HEAD, 0);
                 miner.setDropChance(EquipmentSlot.MAINHAND, 0);
                 if (mine.noCollision(miner) && mine.addFreshEntity(miner)) {

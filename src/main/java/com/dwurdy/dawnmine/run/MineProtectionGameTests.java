@@ -116,7 +116,8 @@ public final class MineProtectionGameTests {
             BlockEvent.BreakEvent untrackedOreBreak = new BlockEvent.BreakEvent(
                     mine, orePos, mine.getBlockState(orePos), player);
             NeoForge.EVENT_BUS.post(untrackedOreBreak);
-            helper.assertTrue(untrackedOreBreak.isCanceled(), "untracked catalog ore was breakable");
+            helper.assertFalse(untrackedOreBreak.isCanceled(),
+                    "ore of a cave vein, which has no record of its own, was denied");
 
             helper.assertTrue(data.recordMineOre(mine, orePos, coalOreId),
                     "could not register generated-ore fixture provenance");
@@ -146,6 +147,10 @@ public final class MineProtectionGameTests {
             helper.assertTrue(safeZoneRegistered,
                     "could not register temporary safe-zone fixture: run=" + data.runId()
                             + " owned=" + data.ownedVolumes() + " zone=" + safeZone);
+            BlockEvent.BreakEvent safeZoneOreBreak = new BlockEvent.BreakEvent(
+                    mine, safeCenter, OreCatalog.active().blockState(coalOre), player);
+            NeoForge.EVENT_BUS.post(safeZoneOreBreak);
+            helper.assertTrue(safeZoneOreBreak.isCanceled(), "ore in a safe zone was breakable");
             hostile = EntityType.ZOMBIE.create(mine);
             helper.assertTrue(hostile != null, "could not create zombie fixture");
             if (hostile != null) {

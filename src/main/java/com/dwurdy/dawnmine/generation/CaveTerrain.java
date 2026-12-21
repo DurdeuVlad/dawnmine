@@ -206,6 +206,11 @@ public final class CaveTerrain {
         return marks(stack, seed).loot();
     }
 
+    /** Checkpoint stations of a stack (blocking: plans on first use). */
+    public static com.dwurdy.dawnmine.cave.CheckpointSites checkpoints(CaveStack stack, long seed) {
+        return marks(stack, seed).checkpoints();
+    }
+
     /** Placed landmarks of a stack, for the census and later systems. */
     public static Landmarks landmarks(CaveStack stack, long seed) {
         return marks(stack, seed).plan();
