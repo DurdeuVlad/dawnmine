@@ -140,16 +140,17 @@ if (System.getenv('CURSEFORGE_TOKEN') && findProperty('curseforge_project_id')) 
         // fall back to the page description.
         def releaseNotes = file('build/curseforge-changelog.md')
         def mainFile = upload(findProperty('curseforge_project_id'), jar)
-        mainFile.releaseType = 'beta'
+        mainFile.releaseType = 'release'
         mainFile.changelogType = 'markdown'
         mainFile.changelog = releaseNotes.exists() ? releaseNotes : file('docs/curseforge-description.md')
         mainFile.displayName = "${mod_id}-${mod_version}.jar"
         mainFile.addGameVersion('1.21.1')
         mainFile.addModLoader('NeoForge')
         mainFile.addJavaVersion('Java 21')
-        // CurseForge requires an environment tag (error 1021); gameplay is
-        // server-side by design.
+        // CurseForge requires an environment tag (error 1021). Gameplay runs on the
+        // server; the client tag lets single-player packs find the file.
         mainFile.addEnvironment('Server')
+        mainFile.addEnvironment('Client')
         mainFile.addOptional('yungs-better-mineshafts-neoforge')
         mainFile.addOptional('yungs-better-dungeons-neoforge')
         mainFile.addOptional('repurposed-structures')

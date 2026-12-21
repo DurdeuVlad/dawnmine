@@ -87,14 +87,14 @@ public final class DawnmineCommand {
                                 StringArgumentType.getString(ctx, "id")))));
         root.then(literal("dispatch").executes(DawnmineCommand::dispatch));
         root.then(literal("teleporter")
-                .then(literal("bind").requires(src -> src.hasPermission(ADMIN_LEVEL))
+                .then(literal("bind").requires(DawnmineCommand::mayRunSetup)
                         .then(net.minecraft.commands.Commands.argument("pos",
                                         net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
                                 .executes(ctx -> teleporterBind(ctx,
                                         net.minecraft.commands.arguments.coordinates.BlockPosArgument
                                                 .getLoadedBlockPos(ctx, "pos")))))
                 .then(literal("status").executes(ctx -> teleporterStatus(ctx.getSource())))
-                .then(literal("unbind").requires(src -> src.hasPermission(ADMIN_LEVEL))
+                .then(literal("unbind").requires(DawnmineCommand::mayRunSetup)
                         .executes(ctx -> teleporterUnbind(ctx.getSource()))));
 
         root.then(literal("setup").requires(DawnmineCommand::mayRunSetup)

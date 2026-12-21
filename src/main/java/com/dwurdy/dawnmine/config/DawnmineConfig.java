@@ -134,7 +134,7 @@ public final class DawnmineConfig {
 
         ORE_DISCOVERY_EXCLUDED = builder.comment(
                         "Ores that oreDiscovery must leave out: 'modid:block' or 'modid:*'.",
-                        "To add or move single ores instead, ship a data pack with",
+                        "To place single ores yourself, ship a data pack with",
                         "data/<any>/ore_catalog/<any>.json in the format of dawnmine's own file.")
                 .defineListAllowEmpty("oreDiscoveryExcluded", List.of(), () -> "modid:block",
                         o -> o instanceof String s && s.matches("[a-z0-9_.\\-]+:([a-z0-9_/\\-.]+|\\*)"));

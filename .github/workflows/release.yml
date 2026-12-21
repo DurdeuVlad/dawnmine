@@ -21,7 +21,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Extract release notes as CurseForge changelog
-        run: mkdir -p build && printf '%s' "${{ github.event.release.body }}" > build/curseforge-changelog.md
+        env:
+          NOTES: ${{ github.event.release.body }}
+        run: mkdir -p build && printf '%s' "$NOTES" > build/curseforge-changelog.md
 
       # gradlew is committed on Windows without the exec bit; guard so a
       # plain checkout always runs the wrapper.

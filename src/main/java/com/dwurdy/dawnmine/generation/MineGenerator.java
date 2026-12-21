@@ -132,6 +132,11 @@ public final class MineGenerator {
      * too, not only cleanup. Reset alongside the other pregen bookkeeping in resetRegionPregen. */
     private int pregenCompletedCount;
     private int lastPregenProgressBucket = -1;
+    /** Optional structures being placed into the prepared run; entry waits for them. */
+    private MineMineshaftPlacer structureWork;
+    private long structuresStartedNanos;
+    private boolean announceWhenOpen;
+    private static final long STRUCTURE_BUDGET_NANOS = 15_000_000L;
     private long lastLookaheadScan = Long.MIN_VALUE;
     private static final TicketType<ChunkPos> GENERATION_TICKET = TicketType.create(
             "dawnmine_preparation", Comparator.comparingLong(ChunkPos::toLong));
@@ -214,6 +219,7 @@ public final class MineGenerator {
         ensurePreparedQueued(data);
         processOneSlice(data, manager.mineLevel());
         drainRegionPregen(manager.mineLevel());
+        finishPreparation(data);
         if (tick - lastLookaheadScan >= LOOKAHEAD_TICKS) {
             lastLookaheadScan = tick;
             scanPlayerLookahead(manager.mineLevel());
@@ -341,7 +347,7 @@ public final class MineGenerator {
     }
 
     public synchronized boolean preparationComplete() {
-        return preparation().complete() && pregenComplete;
+        return preparation().complete() && pregenComplete && structureWork == null;
     }
 
     /** Share of the shell's chunk columns pregenerated for the active run,
@@ -710,11 +716,6 @@ public final class MineGenerator {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",
                         manager.data().runId(), pregenPlanned.size());
-                if (manager.canEnterNow()) {
-                    server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
-                            "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there."),
-                            false);
-                }
             }
         }
     }
@@ -804,6 +805,10 @@ public final class MineGenerator {
 
     /** ServerStoppingEvent hook: drop all owned tickets before save. */
     public synchronized void onServerStopping() {
+        if (structureWork != null) {
+            structureWork.finish();
+            structureWork = null;
+        }
         releaseChunkRequests();
     }
 
@@ -823,22 +828,46 @@ public final class MineGenerator {
                     data.runId(), expectedSegments.size(), elapsedMs);
         }
         if (!data.structuresPlacedForCurrentRun()) {
-            // Once per run, as entry opens; the receipt is written first so a failure never retries every tick.
+            // Once per run, just before entry opens; the receipt is written first so a failure never retries every tick.
             data.markStructuresPlaced();
             ServerLevel mine = manager.mineLevel();
             try {
-                long started = System.nanoTime();
-                int placed = mine != null && mine.getChunkSource().getGenerator()
+                structuresStartedNanos = System.nanoTime();
+                structureWork = mine != null && mine.getChunkSource().getGenerator()
                         instanceof RunSeedNoiseLevelSource noise
-                        ? MineMineshaftPlacer.place(server, mine, data,
-                                CaveTerrain.stack(data.seed(), noise.shellRadiusChunks()))
-                        : 0;
-                LOGGER.info("[dawnmine] Run {} optional structures: {} placed in {} ms.", data.runId(), placed,
-                        (System.nanoTime() - started) / 1_000_000L);
+                        ? new MineMineshaftPlacer(server, mine, data,
+                                CaveTerrain.stack(data.seed(), noise.shellRadiusChunks()), noise)
+                        : null;
             } catch (RuntimeException e) {
                 LOGGER.error("[dawnmine] Optional structure placement failed for run {} (non-fatal).",
                         data.runId(), e);
             }
+            announceWhenOpen = true;
+        }
+    }
+
+    /** Places the optional structures of a prepared run in slices, then tells everybody that it is open. */
+    private void finishPreparation(MineRunData data) {
+        if (structureWork != null) {
+            try {
+                if (!structureWork.isFor(data)) {
+                    structureWork = null;
+                } else if (structureWork.work(STRUCTURE_BUDGET_NANOS)) {
+                    LOGGER.info("[dawnmine] Run {} optional structures: {} placed in {} ms.", data.runId(),
+                            structureWork.placed(), (System.nanoTime() - structuresStartedNanos) / 1_000_000L);
+                    structureWork = null;
+                }
+            } catch (RuntimeException e) {
+                structureWork = null;
+                LOGGER.error("[dawnmine] Optional structure placement failed for run {} (non-fatal).",
+                        data.runId(), e);
+            }
+        }
+        if (announceWhenOpen && structureWork == null && manager.canEnterNow()) {
+            announceWhenOpen = false;
+            server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there."),
+                    false);
         }
     }
 
