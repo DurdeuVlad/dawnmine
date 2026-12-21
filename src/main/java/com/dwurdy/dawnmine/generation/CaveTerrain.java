@@ -315,8 +315,9 @@ public final class CaveTerrain {
                 });
     }
 
-    /** True once the caves of a seed are planned (or their planning failed, which the caller then sees);
-     * starts the planning in the background when nobody did yet. */
+    /** True once the caves and landmarks of a seed are planned (or their planning failed, which the caller
+     * then sees); starts the planning in the background when nobody did yet. Until then every chunk of the
+     * mine waits for the plan, so nothing on the server thread may ask for one. */
     public static boolean plannedOrStarted(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
@@ -326,7 +327,18 @@ public final class CaveTerrain {
             prepareAsync(seed, shellRadiusChunks);
             return false;
         }
-        return stackFuture.isDone();
+        if (!stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
+            return stackFuture.isDone();
+        }
+        CompletableFuture<Marks> marksFuture;
+        synchronized (MARK_PLANS) {
+            marksFuture = MARK_PLANS.get(stackFuture.join());
+        }
+        if (marksFuture == null) {
+            prepareAsync(seed, shellRadiusChunks);
+            return false;
+        }
+        return marksFuture.isDone();
     }
 
     /** Rock variety for the floor and ceiling surfaces a player actually sees: layer 0 mixes in

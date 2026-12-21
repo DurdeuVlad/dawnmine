@@ -79,6 +79,8 @@ public final class MineGenerator {
     /** Chunk radius silently pregenerated ahead of each mine occupant. */
     private static final int LOOKAHEAD_RADIUS = 10;
     private static final double ENCOUNTER_APPROACH_DISTANCE_SQ = 56.0 * 56.0;
+    /** The run whose caves are known to be planned; empty until then. */
+    private String cavesPlannedRunId = "";
     private static final TopoPos ARRIVAL = new TopoPos(
             MineManager.ARRIVAL.getX(), MineManager.ARRIVAL.getY(), MineManager.ARRIVAL.getZ());
     private static final String GEOMETRY_VERSION = "dawnmine-cave-layer-v1";
@@ -215,6 +217,9 @@ public final class MineGenerator {
             if (!refreshPlan(false)) {
                 return;
             }
+        }
+        if (!cavesPlanned(data)) {
+            return;
         }
         ensurePreparedQueued(data);
         processOneSlice(data, manager.mineLevel());
@@ -421,6 +426,23 @@ public final class MineGenerator {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /** Holds all block work until the caves are planned: reading or writing one block of the mine before
+     * that stops the server until the plan is ready. The arrival pad is placed at that moment. */
+    private boolean cavesPlanned(MineRunData data) {
+        if (cavesPlannedRunId.equals(data.runId())) {
+            return true;
+        }
+        if (!manager.cavesPlannedOrStarted()) {
+            return false;
+        }
+        cavesPlannedRunId = data.runId();
+        MineManager.Step pad = manager.verifyArrivalPad();
+        if (!pad.ok()) {
+            LOGGER.warn("[dawnmine] Arrival pad: {}", pad.detail());
+        }
+        return true;
     }
 
     private void processOneSlice(MineRunData data, ServerLevel mine) {
