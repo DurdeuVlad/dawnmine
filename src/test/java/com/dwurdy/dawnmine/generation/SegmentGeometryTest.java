@@ -422,9 +422,13 @@ class SegmentGeometryTest {
                         && "minecraft:lodestone".equals(op.blockId())));
         assertTrue(hub.operations().stream().anyMatch(op ->
                 op.position().equals(new TopoPos(-12, 42, 0))
-                        && "minecraft:barrel".equals(op.blockId())));
-        assertTrue(hub.operations().stream().anyMatch(op ->
-                "minecraft:oak_sign".equals(op.blockId())));
+                        && op.blockId().startsWith("minecraft:barrel")));
+        // Every sign the generator writes text onto is actually placed as a sign.
+        for (HubBuilder.HubSign sign : HubBuilder.SIGNS) {
+            assertTrue(hub.operations().stream().anyMatch(op ->
+                    op.position().equals(sign.pos()) && op.blockId().contains("_sign")),
+                    "no sign block at " + sign.pos());
+        }
         // Roof caps below the stone baseline (y<=59).
         assertTrue(hub.operations().stream().noneMatch(op -> op.position().y() > 59));
         assertTrue(hub.operations().stream().anyMatch(op ->
@@ -433,6 +437,46 @@ class SegmentGeometryTest {
         assertFalse(blocks.containsKey(new TopoPos(22, 42, 0))
                         && blocks.get(new TopoPos(22, 42, 0)) != SegmentGeometry.BlockKind.OPEN,
                 "gateway opening must not be filled");
+    }
+
+    @Test
+    void hubKeepsArrivalPadClearAndPlacesNoLooseOrStorageBlocks() {
+        var hub = SegmentGeometry.hub(plan(), BOUNDS, ARRIVAL);
+        Map<TopoPos, SegmentGeometry.BlockOperation> byPos = new java.util.HashMap<>();
+        for (var op : hub.operations()) {
+            byPos.put(op.position(), op);
+        }
+        // The 5x5 arrival pad: full-block floor, and the headroom MineManager
+        // clears (y42..46) left open so arrivals never land in decoration.
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                var floor = byPos.get(new TopoPos(dx, 41, 8 + dz));
+                assertEquals(SegmentGeometry.BlockKind.MARKER, floor.kind());
+                assertTrue(java.util.Set.of("minecraft:smooth_stone", "minecraft:polished_andesite",
+                        "minecraft:chiseled_stone_bricks").contains(floor.blockId()),
+                        "pad floor must be a full block, was " + floor.blockId());
+                for (int y = 42; y <= 46; y++) {
+                    assertEquals(SegmentGeometry.BlockKind.OPEN,
+                            byPos.get(new TopoPos(dx, y, 8 + dz)).kind(),
+                            "arrival headroom blocked at " + dx + "," + y + "," + (8 + dz));
+                }
+            }
+        }
+        for (var op : hub.operations()) {
+            String id = op.blockId();
+            // Gravity blocks fell out of the ceiling in testing; containers
+            // would be shared storage that the daily reset wipes.
+            assertFalse(id.contains("gravel") || id.contains("sand") || id.contains("anvil")
+                    || id.contains("concrete_powder"), "falling block " + id + " at " + op.position());
+            assertFalse(id.contains("chest") || id.contains("shulker") || id.contains("hopper")
+                    || id.contains("furnace") || id.contains("dropper") || id.contains("dispenser")
+                    || id.contains("decorated_pot") || id.contains("chiseled_bookshelf")
+                    || id.contains("brewing") || id.contains("crafter"),
+                    "container " + id + " at " + op.position());
+            if (id.startsWith("minecraft:barrel")) {
+                assertEquals(new TopoPos(-12, 42, 0), op.position(), "only the Dispatch barrel");
+            }
+        }
     }
 
     @Test

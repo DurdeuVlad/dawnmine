@@ -52,6 +52,8 @@ public class MineManager {
     public static final BlockPos ARRIVAL = new BlockPos(HubLayout.LANDING.x(),
             HubLayout.LANDING.y(), HubLayout.LANDING.z());
     private static final int PAD_HALF = 2; // 5x5 pad
+    /** Entry yaw: -90 faces east (+x), toward the hub's Mine Gate. */
+    static final float ARRIVAL_YAW = -90.0F;
     /** Deterministic topology draws tried at run start: a draw whose
      * passages cannot resolve is skipped, not receipted. */
     private static final int MAX_TOPOLOGY_DRAWS = MineTopology.MAX_TOPOLOGY_DRAWS;
@@ -664,8 +666,10 @@ public class MineManager {
                 player.level().dimension(), player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot()));
         try {
+            // Arrive facing east, toward the hub's Mine Gate and its crest
+            // (HubBuilder): the first view is the way into the mine.
             teleportWithMenuSafety(player, mine, target.getX() + 0.5, target.getY(),
-                    target.getZ() + 0.5, 180.0F, 0.0F);
+                    target.getZ() + 0.5, ARRIVAL_YAW, 0.0F);
         } catch (Exception e) {
             data.clearReturnPoint(player.getUUID());
             return new EnterOutcome(EnterResult.FAILED,
