@@ -55,11 +55,15 @@ public final class OreRarity {
             Map.entry("minecraft:nether_gold_ore", new Range(2, 4)),
             Map.entry("werewolves:silver_ore", new Range(3, 5)),
             Map.entry("werewolves:deepslate_silver_ore", new Range(3, 5)),
+            Map.entry("createnuclear:lead_ore", new Range(3, 5)),
+            Map.entry("createnuclear:deepslate_lead_ore", new Range(3, 5)),
             Map.entry("abyssal_decor:seabrass_ore", new Range(2, 4)),
 
             // Very rare: diamond-tier. Small and deliberate.
             Map.entry("minecraft:diamond_ore", new Range(1, 3)),
             Map.entry("minecraft:deepslate_diamond_ore", new Range(1, 3)),
+            Map.entry("createnuclear:uranium_ore", new Range(1, 3)),
+            Map.entry("createnuclear:deepslate_uranium_ore", new Range(1, 3)),
             Map.entry("jewelry:gem_vein", new Range(1, 2)),
 
             // Extremely rare: the rarest possible find. Always tiny.
