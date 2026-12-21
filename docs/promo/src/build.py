@@ -17,7 +17,7 @@ owners=info_card(BRAND,"For server owners","Built to run unattended",
   boxes([("Server side only","Players join with a normal client. Nothing to install on their side."),
          ("Touches nothing else","Everything lives in the dawnmine:mine dimension. The overworld and other dimensions are never edited."),
          ("Pre-generated","The whole mine is built before players enter, so nothing generates while they explore."),
-         ("Your pack's ores","An ore catalog in config maps your pack's ores to each layer. Structure mods can be placed deep inside.")]),BIG)
+         ("Your pack's ores","An ore catalog in config maps your pack's ores to each layer, with its own rarity per depth.")]),BIG)
 
 fair=info_card(BRAND,"Fair play, enforced","Mine, don't grief",
   boxes([("Only the ores break","Walls, floors and structures can't be broken. Players get a clear message when they try."),
