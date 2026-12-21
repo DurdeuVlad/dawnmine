@@ -29,3 +29,6 @@ __pycache__/
 
 # Internal agent workspace
 .devin/
+
+# Promo images for the CurseForge page
+!docs/promo/out/
