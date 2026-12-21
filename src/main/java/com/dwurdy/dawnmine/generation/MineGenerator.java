@@ -404,6 +404,8 @@ public final class MineGenerator {
         try {
             if (activePlan == null || !activePlan.id().equals(segmentId)) {
                 if (segmentId.equals("hub") && SpawnStructure.placeIfSaved(mine)) {
+                    // An admin-authored hub keeps its own signs untouched.
+                    savedHubPlaced = true;
                     finishSegment(data, segmentId);
                     return;
                 }
@@ -793,7 +795,7 @@ public final class MineGenerator {
      *
      * <p>Scans every node's own box, a windowed scan along every edge's
      * own passage centerline ({@link SegmentGeometry#edgeSealWindows}),
-     * AND the hub's own fixed footprint (plus its door-stub corridors).
+     * AND the hub's own fixed footprint.
      * A node-only scan was the original design: it empirically converges
      * (stops finding anything new to seal) while still leaving hundreds
      * of real trapped cells per seed sitting inside corridor segments and
@@ -829,8 +831,8 @@ public final class MineGenerator {
             // edge, so neither scan above ever covers it - confirmed
             // empirically: running node+edge scanning to full convergence
             // still left every residual trapped cell sitting inside the
-            // hub's own footprint (including its door-stub corridors, which
-            // reach 8 blocks past SAFE_MIN/SAFE_MAX).
+            // hub's own footprint (the scan keeps a 10-block margin around
+            // SAFE_MIN/SAFE_MAX).
             toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable,
                     HubLayout.SAFE_MIN.offset(-10, -2, -10), HubLayout.SAFE_MAX.offset(10, 2, 10)));
             if (toSeal.isEmpty()) {
@@ -1368,6 +1370,43 @@ public final class MineGenerator {
                 || block == Blocks.ANDESITE || block == Blocks.DIORITE || block == Blocks.GRANITE;
     }
 
+    /** Writes the hub's sign text (lift, Dispatch, gate, signpost, depth
+     * board). Glowing white text so it reads in the lantern-lit hall; hanging
+     * signs get the same text on both faces. A failure is logged but never
+     * fails the run. */
+    private boolean savedHubPlaced;
+
+    private void writeHubSigns() {
+        ServerLevel mine = manager.mineLevel();
+        if (mine == null) {
+            return;
+        }
+        for (HubBuilder.HubSign hubSign : HubBuilder.SIGNS) {
+            BlockPos pos = new BlockPos(hubSign.pos().x(), hubSign.pos().y(), hubSign.pos().z());
+            try {
+                if (mine.getBlockEntity(pos)
+                        instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign) {
+                    java.util.function.UnaryOperator<net.minecraft.world.level.block.entity.SignText> text = t -> {
+                        net.minecraft.world.level.block.entity.SignText out = t
+                                .setColor(net.minecraft.world.item.DyeColor.WHITE)
+                                .setHasGlowingText(true);
+                        for (int i = 0; i < 4 && i < hubSign.lines().size(); i++) {
+                            out = out.setMessage(i,
+                                    net.minecraft.network.chat.Component.literal(hubSign.lines().get(i)));
+                        }
+                        return out;
+                    };
+                    sign.updateText(text, true);
+                    sign.updateText(text, false);
+                    sign.setWaxed(true);
+                    mine.getChunkSource().blockChanged(pos);
+                }
+            } catch (RuntimeException e) {
+                LOGGER.warn("[dawnmine] could not write hub sign text at {}", pos, e);
+            }
+        }
+    }
+
     private void finishSegment(MineRunData data, String segmentId) {
         if (!data.completeActiveGenerationSegment()) {
             failSegment(data, "could not persist completion for " + segmentId);
@@ -1375,22 +1414,10 @@ public final class MineGenerator {
         }
         activePlan = null;
         if (segmentId.equals("hub")) {
-            // The generated teleporter sign labels the return console. A
-            // failure here is logged but never fails the run.
-            try {
-                BlockPos signPos = new BlockPos(1, 42, -14);
-                ServerLevel mine = manager.mineLevel();
-                if (mine != null && mine.getBlockEntity(signPos)
-                        instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign) {
-                    sign.updateText(text -> text
-                                    .setMessage(0, net.minecraft.network.chat.Component.literal("SURFACE"))
-                                    .setMessage(1, net.minecraft.network.chat.Component.literal("TELEPORTER")),
-                            true);
-                    mine.getChunkSource().blockChanged(signPos);
-                }
-            } catch (RuntimeException e) {
-                LOGGER.warn("[dawnmine] could not set teleporter sign text", e);
+            if (!savedHubPlaced) {
+                writeHubSigns();
             }
+            savedHubPlaced = false;
         }
         if (segmentId.startsWith("node:")) {
             TopoNode node = topology.node(segmentId.substring("node:".length()));
