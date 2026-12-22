@@ -6,6 +6,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.DismountHelper;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -31,6 +32,7 @@ final class SurfaceLanding {
 
     /** The place to put the player, or null when nobody can stand anywhere near {@code wanted}. */
     static Vec3 find(ServerLevel level, Vec3 wanted) {
+        loadAround(level, BlockPos.containing(wanted));
         if (canReturnTo(level, wanted)) {
             return wanted;
         }
@@ -42,6 +44,13 @@ final class SurfaceLanding {
             return nearby;
         }
         return roofed ? sameColumn(level, origin) : topOfTheGround(level, origin);
+    }
+
+    /** The game's collision check takes a chunk that is not loaded for empty: a filled-in spot would look free. */
+    private static void loadAround(ServerLevel level, BlockPos origin) {
+        int reach = NEARBY + 1;
+        ChunkPos.rangeClosed(new ChunkPos(origin.offset(-reach, 0, -reach)), new ChunkPos(origin.offset(reach, 0, reach)))
+                .forEach(chunk -> level.getChunk(chunk.x, chunk.z));
     }
 
     /** True when a player fits at this exact spot, nothing there hurts them, and something carries them. */

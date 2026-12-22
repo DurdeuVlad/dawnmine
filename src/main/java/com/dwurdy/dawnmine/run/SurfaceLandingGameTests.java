@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -142,6 +143,26 @@ public final class SurfaceLandingGameTests {
             }
         }
         helper.succeed();
+    }
+
+    /** Nobody is near a player's spot while they are in the mine, so its chunk is usually not loaded. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 2400)
+    public static void aFilledSpotInAnUnloadedChunkIsNoticed(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos feet = new BlockPos(helper.absolutePos(BlockPos.ZERO).getX() + 4000 & ~15, 200,
+                helper.absolutePos(BlockPos.ZERO).getZ() + 4000 & ~15);
+        Vec3 spot = Vec3.atBottomCenterOf(feet);
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 3, 2))) {
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(
+                level.getChunkSource().getChunkNow(feet.getX() >> 4, feet.getZ() >> 4) == null,
+                "the chunk is still loaded")).thenExecute(() -> {
+            Vec3 landing = SurfaceLanding.find(level, spot);
+            helper.assertTrue(landing != null && level.noCollision(
+                            EntityType.PLAYER.getDimensions().makeBoundingBox(landing).deflate(1.0E-4)),
+                    "landing inside the stone: " + landing);
+        }).thenSucceed();
     }
 
     private static void assertOnThePlatform(GameTestHelper helper, Ground ground, String reason) {
