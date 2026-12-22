@@ -5,7 +5,7 @@
   "has_skylight": false,
   "has_ceiling": true,
   "ambient_light": 0.0,
-  "piglin_safe": false,
+  "piglin_safe": true,
   "bed_works": true,
   "respawn_anchor_works": false,
   "has_raids": false,

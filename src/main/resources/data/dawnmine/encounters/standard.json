@@ -220,6 +220,16 @@
           ]
         },
         {
+          "id": "nether_blaze_watch",
+          "weight": 2,
+          "level": 10,
+          "threat": "Two fire-ranged attackers cover an open chamber from different angles.",
+          "counterplay": "Break line of sight between volleys and take them one at a time from behind cover.",
+          "entities": [
+            { "id": "minecraft:blaze", "count": 2 }
+          ]
+        },
+        {
           "id": "nether_hoglin_charge",
           "weight": 1,
           "level": 10,
