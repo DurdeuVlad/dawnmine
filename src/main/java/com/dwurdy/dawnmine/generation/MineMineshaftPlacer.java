@@ -213,12 +213,10 @@ final class MineMineshaftPlacer {
         ChunkPos site = new ChunkPos(column[0] >> 4, column[1] >> 4);
         StructureStart start;
         try {
-            start = structure.generate(
-                    server.registryAccess(),
-                    noise, noise.getBiomeSource(),
-                    noise.runState(mine.getChunkSource().randomState()),
-                    mine.getStructureManager(), data.seed() + attempt - 1, site, 0, mine,
-                    biome -> true);
+            start = layOut(noise, site);
+            if (!start.isValid()) {
+                start = layOut(new LowCaveView(noise), site);
+            }
         } catch (RuntimeException e) {
             LOGGER.warn("[dawnmine] Structure {} failed to evaluate at {} for run {}.",
                     spec.structureId(), site, data.runId(), e);
@@ -299,6 +297,15 @@ final class MineMineshaftPlacer {
         ChunkPos.rangeClosed(new ChunkPos(box.minX() >> 4, box.minZ() >> 4),
                 new ChunkPos(box.maxX() >> 4, box.maxZ() >> 4)).forEach(chunks::add);
         writing = new Writing(spec.structureId(), start, box, layer, chosen, picker, chunks);
+    }
+
+    private StructureStart layOut(net.minecraft.world.level.chunk.ChunkGenerator generator, ChunkPos site) {
+        return structure.generate(
+                server.registryAccess(),
+                generator, noise.getBiomeSource(),
+                noise.runState(mine.getChunkSource().randomState()),
+                mine.getStructureManager(), data.seed() + attempt - 1, site, 0, mine,
+                biome -> true);
     }
 
     /** Writes the accepted structure into one more chunk, and settles it after the last one. */

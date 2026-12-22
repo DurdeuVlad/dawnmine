@@ -120,6 +120,7 @@ public class Dawnmine {
         com.dwurdy.dawnmine.teleporter.TeleporterManager.clearSessionState();
         com.dwurdy.dawnmine.census.CensusService.clear();
         MineGenerator.get(event.getServer()).onServerStopping();
+        com.dwurdy.dawnmine.run.ShutdownGuard.finishChunkWork(event.getServer());
     }
 
     /** Every per-server object goes with its server; otherwise a closed single-player world stays in memory. */
