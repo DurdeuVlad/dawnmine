@@ -369,15 +369,13 @@ public final class MineGenerator {
         return (int) Math.min(99, 100L * pregenCompletedCount / total);
     }
 
-    /** One honest percentage for players: segments and terrain pregen weigh
-     * equally, and it never reads 100 until entry actually opens. */
+    /** One honest percentage for players: the share of the terrain that is built, the same number the
+     * progress messages use. It never reads 100 until entry actually opens. */
     public synchronized int preparationPercent() {
         if (preparationComplete()) {
             return 100;
         }
-        PreparationPlan.Progress prep = preparation();
-        int segments = prep.expected() > 0 ? prep.percent() : 0;
-        return Math.min(99, (segments + pregenPercent()) / 2);
+        return Math.min(99, pregenPercent());
     }
 
     /** Readiness is checked outside the tick loop too (entry gating), so the
