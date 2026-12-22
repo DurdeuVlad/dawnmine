@@ -68,8 +68,11 @@ public final class MineDailyReset {
     private static final int BASELINE_WINDOW = 24;
     private static final long CLEANUP_BUDGET_NANOS = 15_000_000L;
     /** The next columns are read from disk in the background. A server without any spare time never gets
-     * to finish that; after this many ticks on one column it is read directly. */
-    private static final int COLUMN_LOAD_PATIENCE_TICKS = 100;
+     * to finish that; after this long on one column it is read directly. Real time, not ticks: a server that
+     * is behind runs its ticks back to back, without a moment for chunk loading in between. */
+    private static final long COLUMN_LOAD_PATIENCE_NANOS = 30_000_000_000L;
+    /** The same for the place a player is moved to; shorter, because the mine is already locked. */
+    private static final long ARRIVAL_PATIENCE_NANOS = 10_000_000_000L;
     /** Asked for again every tick while a column is next; runs out two seconds after it is restored. */
     private static final TicketType<ChunkPos> RESET_TICKET = TicketType.create(
             "dawnmine_reset", java.util.Comparator.comparingLong(ChunkPos::toLong), 40);
@@ -99,7 +102,9 @@ public final class MineDailyReset {
     private final Map<Integer, CompletableFuture<NoiseColumn[]>> baselines = new HashMap<>();
     /** The column the cleanup waits for and since when. */
     private int waitingColumn = -1;
-    private long waitingSinceTick;
+    private long waitingSinceNanos;
+    /** When the reset began to wait for arrivals to load; 0 while it does not wait. */
+    private long arrivalsAwaitedSinceNanos;
     private int settleTicks;
     private long retryNotBeforeTick = Long.MIN_VALUE;
     private List<BlockState> flatLayers;
@@ -261,14 +266,16 @@ public final class MineDailyReset {
         // records and consumes it during FINALIZING.
         data.armPendingSeed(data.computeNextSeed(
                 server.getWorldData().worldGenOptions().seed()));
-        // Plan the incoming run's caves in the background so the first restore does not stall a tick.
-        com.dwurdy.dawnmine.generation.CaveTerrain.prepareAsync(data.pendingSeed(),
-                com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks());
         data.beginDailyReset(dueKey);
-        evacuees += evacuateOccupants();
+        int inside = manager.livingOccupants().size();
+        // The incoming caves are planned once everybody is out (driveCleaning): planning keeps the threads
+        // busy that load the chunks the players arrive in.
+        if (arrivalsLoaded()) {
+            evacuees += evacuateOccupants();
+        }
         MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
                 "Daily mine reset " + dueKey + " started; entry is locked until the new run is ready.");
-        LOGGER.info("[dawnmine] Daily reset {} started (occupants evacuated: {}).", dueKey, evacuees);
+        LOGGER.info("[dawnmine] Daily reset {} started (players inside: {}).", dueKey, inside);
     }
 
     private void resetSessionState() {
@@ -291,6 +298,7 @@ public final class MineDailyReset {
         entitiesDiscarded = 0;
         columnsMissing = 0;
         evacuees = 0;
+        arrivalsAwaitedSinceNanos = 0L;
     }
 
     private void ensureCleanupState(MineRunData data) {
@@ -354,6 +362,9 @@ public final class MineDailyReset {
         // A reset owns the mine no matter which status a crash left behind.
         if (data.status() != RunStatus.RESETTING) {
             data.markStatus(RunStatus.RESETTING);
+        }
+        if (!arrivalsLoaded()) {
+            return;
         }
         evacuees += evacuateOccupants();
         if (!manager.livingOccupants().isEmpty()) {
@@ -450,6 +461,9 @@ public final class MineDailyReset {
         // misreport the checked-column count in the completion summary.
         ensureCleanupState(data);
         entitiesDiscarded += discardOwnedEntities(mine);
+        if (!arrivalsLoaded()) {
+            return;
+        }
         evacuees += evacuateOccupants();
         List<MineManager.Step> steps = manager.initialize();
         if (steps.stream().allMatch(MineManager.Step::ok)) {
@@ -558,10 +572,10 @@ public final class MineDailyReset {
         ChunkPos pos = new ChunkPos(resetColumns.get(cursor));
         if (cursor != waitingColumn) {
             waitingColumn = cursor;
-            waitingSinceTick = server.getTickCount();
+            waitingSinceNanos = System.nanoTime();
         }
         return mine.getChunkSource().getChunkNow(pos.x, pos.z) != null
-                || server.getTickCount() - waitingSinceTick > COLUMN_LOAD_PATIENCE_TICKS;
+                || System.nanoTime() - waitingSinceNanos > COLUMN_LOAD_PATIENCE_NANOS;
     }
 
     private ColumnState resolveColumnState(ServerLevel mine, int cursor) {
@@ -724,6 +738,22 @@ public final class MineDailyReset {
     // Evacuation and entity/drop purge
     // ------------------------------------------------------------------
 
+    /** Whether everybody inside can be moved without the server waiting for chunks; true after a few seconds anyway. */
+    private boolean arrivalsLoaded() {
+        boolean loaded = true;
+        for (ServerPlayer player : manager.livingOccupants()) {
+            loaded &= manager.arrivalLoaded(player);
+        }
+        if (loaded) {
+            arrivalsAwaitedSinceNanos = 0L;
+            return true;
+        }
+        if (arrivalsAwaitedSinceNanos == 0L) {
+            arrivalsAwaitedSinceNanos = System.nanoTime();
+        }
+        return System.nanoTime() - arrivalsAwaitedSinceNanos > ARRIVAL_PATIENCE_NANOS;
+    }
+
     /** Moves every player inside the mine to their safe surface position.
      * Runs every cleanup tick so nobody can stand inside while terrain or
      * entities are being cleared. */
@@ -825,8 +855,7 @@ public final class MineDailyReset {
         List<Integer> warnings = DawnmineConfig.resetWarningMinutes();
         lines.add("Warnings: " + (warnings.isEmpty() ? "disabled"
                 : warnings + " minute(s) before, mine occupants only"));
-        lines.add("Last completed reset: " + (data.lastResetDue().isEmpty()
-                ? "(none recorded)" : data.lastResetDue()));
+        lines.add("Last finished reset: " + data.lastResetFinished(DawnmineConfig.resetZoneId()));
         lines.add("Transaction: " + (data.resetInProgress()
                 ? data.resetPhase() + " '" + data.resetDue() + "' - " + data.resetCursor()
                         + (columnsBuilt ? "/" + resetColumns.size() : "") + " columns, "

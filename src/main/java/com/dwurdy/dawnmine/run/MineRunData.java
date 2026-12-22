@@ -121,6 +121,8 @@ public class MineRunData extends SavedData {
     private int resetAttempts = 0;
     /** Last scheduled occurrence whose reset completed (idempotency dedupe). */
     private String lastResetDue = "";
+    /** When a reset of any kind, scheduled or by staff, last finished (epoch milliseconds, 0 = never). */
+    private long lastResetFinishedAt = 0L;
     /** The reset schedule ("HH:mm@zone") the scheduler last evaluated under.
      * When an admin changes the schedule, the occurrence the new schedule
      * places earlier is consumed instead of firing an instant, unwarned
@@ -292,6 +294,7 @@ public class MineRunData extends SavedData {
         tag.putInt("resetCursor", resetCursor);
         tag.putInt("resetAttempts", resetAttempts);
         tag.putString("lastResetDue", lastResetDue);
+        tag.putLong("lastResetFinishedAt", lastResetFinishedAt);
         tag.putString("resetSchedule", resetSchedule);
         tag.putString("pregenCompleteRunId", pregenCompleteRunId);
         tag.putString("structuresPlacedRunId", structuresPlacedRunId);
@@ -358,6 +361,7 @@ public class MineRunData extends SavedData {
         resetCursor = restored.resetCursor;
         resetAttempts = restored.resetAttempts;
         lastResetDue = restored.lastResetDue;
+        lastResetFinishedAt = restored.lastResetFinishedAt;
         resetSchedule = restored.resetSchedule;
         pregenCompleteRunId = restored.pregenCompleteRunId;
         structuresPlacedRunId = restored.structuresPlacedRunId;
@@ -745,6 +749,7 @@ public class MineRunData extends SavedData {
         resetCursor = Math.max(0, tag.getInt("resetCursor"));
         resetAttempts = Math.max(0, tag.getInt("resetAttempts"));
         lastResetDue = tag.getString("lastResetDue");
+        lastResetFinishedAt = Math.max(0L, tag.getLong("lastResetFinishedAt"));
         resetSchedule = tag.getString("resetSchedule");
         pregenCompleteRunId = tag.getString("pregenCompleteRunId");
         structuresPlacedRunId = tag.getString("structuresPlacedRunId");
@@ -1452,6 +1457,12 @@ public class MineRunData extends SavedData {
     /** The scheduled occurrence whose reset last completed, or empty. */
     public String lastResetDue() { return lastResetDue; }
 
+    /** When the last reset finished, for staff to read; {@link #lastResetDue} only says what the schedule consumed. */
+    public String lastResetFinished(java.time.ZoneId zone) {
+        return lastResetFinishedAt == 0L ? "none yet" : java.time.format.DateTimeFormatter
+                .ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(java.time.Instant.ofEpochMilli(lastResetFinishedAt));
+    }
+
     public String resetSchedule() { return resetSchedule; }
 
     void noteResetSchedule(String schedule) {
@@ -1552,6 +1563,7 @@ public class MineRunData extends SavedData {
         if (ResetSchedule.isOccurrenceKey(dueKey)) {
             this.lastResetDue = dueKey;
         }
+        this.lastResetFinishedAt = System.currentTimeMillis();
         setDirty();
     }
 

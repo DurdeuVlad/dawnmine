@@ -89,7 +89,7 @@ From then on the mine rebuilds itself every day. A mine takes about 100 MB of di
 
 **Does it change my overworld?** No. Everything happens in `dawnmine:mine`. Even the entry lodestone is one your staff places.
 
-**Is it hard?** The upper layer is gentle. Mobs scale up with depth, and the deepest layers are meant for groups.
+**Is it hard?** The upper layer is gentle near the camp and lit along the way to every staircase. Below it there are no lamps, so bring torches. Mobs scale up with depth, and the deepest layers are meant for groups.
 
 **What if I die in there?** Death works as it does everywhere else in your world. Dawnmine tells you the coordinates and how long your things stay before the next reset.
 

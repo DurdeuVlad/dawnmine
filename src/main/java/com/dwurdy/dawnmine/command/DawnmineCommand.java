@@ -298,8 +298,8 @@ public final class DawnmineCommand {
         lines.add("Reset progress: " + (data.resetInProgress()
                 ? data.resetPhase() + " '" + data.resetDue() + "' at column " + data.resetCursor()
                         + " (" + data.resetAttempts() + " attempts)"
-                : "none running; last completed "
-                        + (data.lastResetDue().isEmpty() ? "(none yet)" : data.lastResetDue())));
+                : "none running; last finished: "
+                        + data.lastResetFinished(DawnmineConfig.resetZoneId())));
         lines.add("Netherrack: " + (DawnmineConfig.netherrackEnabled()
                 ? "enabled, 1 attempt per " + DawnmineConfig.netherrackColumnInterval() + " eligible columns (deepest region only)"
                 : "off (default)"));
@@ -483,8 +483,8 @@ public final class DawnmineCommand {
             }
             case ALREADY_INSIDE -> MineMessages.tell(src, "You're already inside the Dawnmine. "
                     + "Use '/dawnmine leave' to head back.");
-            case NOT_READY -> MineMessages.tell(src, "The Dawnmine isn't open right now. "
-                    + outcome.detail());
+            case NOT_READY -> MineMessages.tell(src, "The Dawnmine isn't open right now: "
+                    + outcome.detail() + ".");
             case ARRIVAL_UNSAFE -> {
                 MineMessages.tell(src, "The mine entrance isn't safe at the moment - please try again soon.");
                 MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL,

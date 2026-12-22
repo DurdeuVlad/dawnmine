@@ -607,6 +607,52 @@ public final class MineDailyResetGameTests {
         helper.succeed();
     }
 
+    /** The block a player stood on in the mine must not be looked up in the overworld: that generates terrain. */
+    @GameTest(template = "empty", batch = "m7_reset_login_evac", timeoutTicks = 1200)
+    public static void leavingForgetsTheBlockThePlayerStoodOn(GameTestHelper helper) {
+        MineManager manager = MineManager.get(helper.getLevel().getServer());
+        ServerLevel mine = manager.mineLevel();
+        helper.assertTrue(mine != null, "mine dimension not loaded");
+        ServerPlayer player = MockServerPlayers.inLevel(helper, helper.getLevel().getServer().overworld());
+        try {
+            player.teleportTo(mine, HubLayout.INTERIOR_HALF - 1.5, HubLayout.FEET_Y, 0.5, 0.0F, 0.0F);
+            player.mainSupportingBlockPos = java.util.Optional.of(player.blockPosition().below());
+            helper.assertValueEqual(manager.leave(player), MineManager.LeaveResult.LEFT, "leaving the mine");
+            helper.assertTrue(player.mainSupportingBlockPos.isEmpty(), "the block from the mine is still remembered");
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** The reset loads the place a player arrives in before moving them, or the whole server waits for it. */
+    @GameTest(template = "empty", batch = "m7_reset_login_evac", timeoutTicks = 1200)
+    public static void theResetLoadsAFarReturnPointBeforeMovingThePlayer(GameTestHelper helper) {
+        MineManager manager = MineManager.get(helper.getLevel().getServer());
+        ServerLevel mine = manager.mineLevel();
+        helper.assertTrue(mine != null, "mine dimension not loaded");
+        ServerLevel overworld = helper.getLevel().getServer().overworld();
+        ServerPlayer player = MockServerPlayers.inLevel(helper, overworld);
+        player.teleportTo(mine, HubLayout.INTERIOR_HALF - 1.5, HubLayout.FEET_Y, 0.5, 0.0F, 0.0F);
+        BlockPos far = helper.absolutePos(BlockPos.ZERO).offset(1600, 0, 1600);
+        manager.data().setReturnPoint(player.getUUID(), new MineRunData.ReturnPoint(
+                Level.OVERWORLD, far.getX() + 0.5, far.getY(), far.getZ() + 0.5, 0.0F, 0.0F));
+        Runnable cleanup = () -> {
+            manager.data().clearReturnPoint(player.getUUID());
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        };
+        try {
+            helper.assertFalse(manager.arrivalLoaded(player), "a far chunk counts as loaded, or was loaded on the spot");
+        } catch (RuntimeException | Error failure) {
+            cleanup.run();
+            throw failure;
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(manager.arrivalLoaded(player), "the return point is not loaded yet");
+            cleanup.run();
+        });
+    }
+
     /** A player who logged out inside the mine and returns while a reset
      * transaction is in flight — or whose saved position the restored flat
      * baseline entombed — must be evacuated with their inventory. Online

@@ -22,6 +22,7 @@ import com.dwurdy.dawnmine.protection.MineProtectionEvents;
 import com.dwurdy.dawnmine.run.MineDailyReset;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineProtectionGameTests;
+import com.dwurdy.dawnmine.run.SurfaceLandingGameTests;
 import com.dwurdy.dawnmine.run.MineProgressionGameTests;
 import com.dwurdy.dawnmine.run.MineEncounterGameTests;
 import com.dwurdy.dawnmine.topology.TopologyProfiles;
@@ -96,6 +97,7 @@ public class Dawnmine {
 
     private void onRegisterGameTests(RegisterGameTestsEvent event) {
         event.register(MineLifecycleGameTests.class);
+        event.register(SurfaceLandingGameTests.class);
         event.register(MineProtectionGameTests.class);
         event.register(MineEncounterGameTests.class);
         event.register(MineProgressionGameTests.class);

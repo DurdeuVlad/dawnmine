@@ -17,7 +17,9 @@ import com.dwurdy.dawnmine.topology.TopologyPlan;
 import com.dwurdy.dawnmine.topology.TopologyReport;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -27,6 +29,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.DimensionDataStorage;
@@ -588,9 +593,7 @@ public class MineManager {
                         + data.activeGenerationSegment() + " at operation " + data.activeGenerationCursor())));
         checks.add(Check.pass("reset scheduling",
                 "daily reset is scheduled for " + effectiveResetDescription()
-                        + (data.lastResetDue().isEmpty()
-                                ? "; no completed reset recorded yet"
-                                : "; last completed " + data.lastResetDue())));
+                        + "; last finished: " + data.lastResetFinished(DawnmineConfig.resetZoneId())));
     }
 
     /**
@@ -696,7 +699,8 @@ public class MineManager {
     public static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
             + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
-            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down.";
+            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down. "
+            + "Below the first layer there are no lamps, so bring torches.";
 
     public enum CheckpointResult { TRAVELED, INVALID_STATE, NOT_FOUND, FAILED }
 
@@ -846,7 +850,8 @@ public class MineManager {
                 site.id(), site.label(), arrival);
         finder.sendSystemMessage(Component.literal("Checkpoint found: " + site.label()
                 + ". The barrel is your private Dispatch, the lodestone takes you to the surface, and "
-                + "everyone can now travel here with '/dawnmine checkpoints'. "
+                + "everyone can now travel here with '/dawnmine checkpoints'. There are no lamps on this layer: "
+                + "light your way with torches. "
                 + wayDown(finder.blockPosition())));
         ServerLevel mine = mineLevel();
         if (mine != null) {
@@ -860,6 +865,40 @@ public class MineManager {
         return true;
     }
 
+    /** Keeps the surroundings of an arrival loaded until the player's own chunk loading takes over. */
+    private static final TicketType<ChunkPos> ARRIVAL_TICKET = TicketType.create(
+            "dawnmine_arrival", Comparator.comparingLong(ChunkPos::toLong), 200);
+
+    /**
+     * Loads the place where {@link #leave} would put this player in the background; true once it is there.
+     * Moving a player into a chunk that is still on disk makes the whole server wait for it.
+     */
+    boolean arrivalLoaded(ServerPlayer player) {
+        MineRunData.ReturnPoint back = data.returnPoint(player.getUUID());
+        ServerLevel level = back == null ? null : server.getLevel(back.dimension());
+        BlockPos at;
+        if (level != null) {
+            at = BlockPos.containing(back.x(), back.y(), back.z());
+        } else {
+            level = server.overworld();
+            at = data.surfaceExit() != null ? data.surfaceExit() : level.getSharedSpawnPos();
+        }
+        ChunkPos center = new ChunkPos(at);
+        holdArrival(level, center);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (level.getChunkSource().getChunkNow(center.x + dx, center.z + dz) == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void holdArrival(ServerLevel level, ChunkPos center) {
+        level.getChunkSource().addRegionTicket(ARRIVAL_TICKET, center, 2, center);
+    }
+
     public enum LeaveResult { LEFT, NOT_INSIDE, FAILED }
 
     public synchronized LeaveResult leave(ServerPlayer player) {
@@ -868,48 +907,36 @@ public class MineManager {
         }
         ServerLevel overworld = server.overworld();
         ServerLevel destination = overworld;
-        double x = 0.0, y = 0.0, z = 0.0;
         float yaw = 0.0F, pitch = 0.0F;
         MineRunData.ReturnPoint back = data.returnPoint(player.getUUID());
         ServerLevel backLevel = back == null ? null : server.getLevel(back.dimension());
-        BlockPos landing = null;
-        if (back != null && backLevel != null) {
-            landing = findSafeLanding(backLevel, BlockPos.containing(back.x(), back.y(), back.z()));
+        Vec3 landing = null;
+        if (backLevel != null) {
+            landing = SurfaceLanding.find(backLevel, new Vec3(back.x(), back.y(), back.z()));
             if (landing != null) {
                 destination = backLevel;
-                x = back.x(); y = landing.getY(); z = back.z();
-                yaw = back.yaw(); pitch = back.pitch();
+                yaw = back.yaw();
+                pitch = back.pitch();
             }
         }
+        // No usable return point: the recorded surface exit, then world spawn.
+        BlockPos spawn = overworld.getSharedSpawnPos();
+        BlockPos exit = data.surfaceExit() != null ? data.surfaceExit() : spawn;
         if (landing == null) {
-            // No usable return point (or it is no longer safe to stand on):
-            // fall back to the recorded surface exit, then world spawn.
-            for (BlockPos candidate : new BlockPos[] {
-                    data.surfaceExit() != null ? data.surfaceExit() : overworld.getSharedSpawnPos(),
-                    overworld.getSharedSpawnPos()}) {
-                landing = findSafeLanding(destination, candidate);
-                if (landing != null) {
-                    x = landing.getX() + 0.5; y = landing.getY(); z = landing.getZ() + 0.5;
-                    break;
-                }
-            }
+            landing = SurfaceLanding.find(overworld, Vec3.atBottomCenterOf(exit));
         }
         if (landing == null) {
-            // Nothing in the scanned columns can be stood on (open water,
-            // void, or a removed surface). Evacuation must not leave a player
-            // inside a resetting mine just because the landing is awkward:
-            // put them at the recorded surface exit, else world spawn, and
-            // let vanilla handle the wet landing.
-            BlockPos base = data.surfaceExit() != null
-                    ? data.surfaceExit() : overworld.getSharedSpawnPos();
-            landing = base;
-            destination = overworld;
-            x = base.getX() + 0.5;
-            y = base.getY();
-            z = base.getZ() + 0.5;
+            landing = SurfaceLanding.find(overworld, Vec3.atBottomCenterOf(spawn));
         }
+        if (landing == null) {
+            // Nothing there can be stood on (void, or a removed surface). Evacuation must not leave a
+            // player inside a resetting mine just because the landing is awkward.
+            landing = Vec3.atBottomCenterOf(exit);
+        }
+        holdArrival(destination, new ChunkPos(BlockPos.containing(landing)));
         try {
-            teleportWithMenuSafety(player, destination, x, y, z, yaw, pitch);
+            teleportWithMenuSafety(player, destination, landing.x, landing.y, landing.z, yaw, pitch);
+            player.resetFallDistance();
         } catch (Exception e) {
             return LeaveResult.FAILED;
         }
@@ -958,8 +985,6 @@ public class MineManager {
                 || level.getBlockState(pos.above()).isSolidRender(level, pos.above());
     }
 
-    /** The nearest position where a player can stand without falling or
-     * suffocating, searching down first (respawn-style) then a few blocks up. */
     /**
      * Canonical safe teleport: closes the player's menu on the SAFE side of
      * the dimension hop. Travelling INTO the mine closes before the jump
@@ -978,6 +1003,9 @@ public class MineManager {
         if (!fromMine) {
             player.closeContainer();
         }
+        // The player's next tick reads the block they last stood on, and after a change of dimension reads it
+        // there: the server would generate surface terrain above the mine, seconds of standstill, to answer that.
+        player.mainSupportingBlockPos = Optional.empty();
         player.teleportTo(destination, x, y, z, yaw, pitch);
         if (player.serverLevel() != destination) {
             throw new IllegalStateException("another server rule blocked travel");
@@ -985,30 +1013,6 @@ public class MineManager {
         if (fromMine) {
             player.closeContainer();
         }
-    }
-
-    private BlockPos findSafeLanding(ServerLevel level, BlockPos base) {
-        // The chunk must be loaded to judge the landing; block reads below
-        // load it on demand. Refusing unloaded chunks made evacuation fail
-        // whenever a return point or spawn sat in an unloaded column — on a
-        // dedicated server spawn chunks are not force-loaded, so a daily
-        // reset could leave occupants inside while terrain restored.
-        if (isSafeLanding(level, base)) {
-            return base;
-        }
-        for (int dy = -1; dy >= -32 && base.getY() + dy > level.getMinBuildHeight(); dy--) {
-            BlockPos pos = base.offset(0, dy, 0);
-            if (isSafeLanding(level, pos)) {
-                return pos;
-            }
-        }
-        for (int dy = 1; dy <= 8 && base.getY() + dy < level.getMaxBuildHeight() - 1; dy++) {
-            BlockPos pos = base.offset(0, dy, 0);
-            if (isSafeLanding(level, pos)) {
-                return pos;
-            }
-        }
-        return null;
     }
 
     /** True when a player can stand at pos without falling or suffocating:
