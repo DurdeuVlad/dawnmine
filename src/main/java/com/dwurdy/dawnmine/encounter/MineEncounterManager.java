@@ -24,6 +24,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -39,6 +42,8 @@ import org.slf4j.Logger;
 
 /** Run-owned encounter spawning, entity provenance, population caps, and cleanup. */
 public final class MineEncounterManager {
+    private static final double PATROL_SIGHT_BLOCKS = 20.0;
+    private static final int PATROL_TARGET_PRIORITY = 2;
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String RUN_TAG = "dawnmineRunId";
     private static final String SOURCE_TAG = "dawnmineSourceId";
@@ -324,6 +329,18 @@ public final class MineEncounterManager {
         }
     }
 
+    /** Mobs that vanilla keeps peaceful until they are hit (zombified piglins) fight like the rest of their
+     * encounter. They notice players from closer than hostile mobs do, and since they also call
+     * others from that distance, a fight stays one patrol instead of the whole cavern. Runs each time the mob
+     * is loaded, because goals are not saved. */
+    public static void attackOnSight(Mob mob) {
+        if (!(mob instanceof NeutralMob)) return;
+        var range = mob.getAttribute(Attributes.FOLLOW_RANGE);
+        if (range != null) range.setBaseValue(PATROL_SIGHT_BLOCKS);
+        mob.targetSelector.addGoal(PATROL_TARGET_PRIORITY,
+                new NearestAttackableTargetGoal<>(mob, Player.class, true));
+    }
+
     /** Capture native infected-ore summons and scheduled encounter mobs for bounded cleanup/rewards. */
     @SubscribeEvent
     public void onEntityJoinMine(EntityJoinLevelEvent event) {
@@ -338,6 +355,7 @@ public final class MineEncounterManager {
         // the bounded mine-owned encounter registry. Only M4a encounters and
         // the known infected-ore summon participate in run cleanup/rewards.
         if (!scheduledEncounter && !nativeInfectedOreSummon) return;
+        if (scheduledEncounter) attackOnSight(enemy);
         MineManager manager = MineManager.get(level.getServer());
         MineRunData data = manager.data();
         BlockPos pos = enemy.blockPosition();

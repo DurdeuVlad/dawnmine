@@ -220,6 +220,16 @@
           ]
         },
         {
+          "id": "nether_piglin_crossbows",
+          "weight": 2,
+          "level": 10,
+          "threat": "Piglins hold a chamber together, some with swords and some with crossbows.",
+          "counterplay": "Wear a piece of gold armour to be left alone until you hit one, or fight from behind cover.",
+          "entities": [
+            { "id": "minecraft:piglin", "count": 3 }
+          ]
+        },
+        {
           "id": "nether_hoglin_charge",
           "weight": 1,
           "level": 10,

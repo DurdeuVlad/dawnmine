@@ -4,12 +4,10 @@ import com.dwurdy.dawnmine.gametest.PreparedFixture;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.topology.MineTopology;
 import com.dwurdy.dawnmine.topology.NodeFeature;
-import com.dwurdy.dawnmine.topology.TopoEdge;
 import com.dwurdy.dawnmine.topology.TopoNode;
 import com.dwurdy.dawnmine.topology.TopoPos;
 import com.dwurdy.dawnmine.topology.TopologyPlan;
 import java.util.List;
-import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -17,9 +15,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Prepared-run proofs for the static landmark safehouse contract: the
- * reserve is impenetrable to foreign writes, edges terminate exactly at
- * declared connector cells, and a landmark segment replays identically
- * after a mid-generation restart. */
+ * reserve is impenetrable to foreign writes, and a landmark segment
+ * replays identically after a mid-generation restart. */
 @GameTestHolder("dawnmine")
 @PrefixGameTestTemplate(false)
 public final class LandmarkGameTests {
@@ -27,95 +24,6 @@ public final class LandmarkGameTests {
             MineManager.ARRIVAL.getX(), MineManager.ARRIVAL.getY(), MineManager.ARRIVAL.getZ());
 
     private LandmarkGameTests() { }
-
-    @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
-    public static void safehouseEdgesTerminateAtDeclaredConnectors(GameTestHelper helper) {
-        PreparedFixture.awaitPrepared(helper,
-                LandmarkGameTests::runSafehouseEdgesTerminateAtDeclaredConnectors);
-    }
-
-    private static void runSafehouseEdgesTerminateAtDeclaredConnectors(GameTestHelper helper) {
-        var server = helper.getLevel().getServer();
-        ServerLevel mine = server.getLevel(MineManager.MINE_DIMENSION);
-        helper.assertTrue(mine != null, "mine dimension not loaded");
-        TopologyPlan topology = MineTopology.plan(MineManager.get(server).data(), mine);
-        PassageNetwork network = PassageNetwork.of(topology, ARRIVAL);
-        LandmarkLayout layout = network.landmarks();
-        helper.assertTrue(!layout.placements().isEmpty(),
-                "prepared topology placed no landmarks");
-
-        int landmarkEdges = 0;
-        for (TopoEdge edge : topology.edges()) {
-            boolean aLandmark = layout.placement(edge.a()) != null;
-            boolean bLandmark = layout.placement(edge.b()) != null;
-            if (!aLandmark && !bLandmark) {
-                continue;
-            }
-            landmarkEdges++;
-            List<TopoPos> path = network.path(SegmentGeometry.edgeSegmentId(edge));
-            if (aLandmark) {
-                helper.assertTrue(layout.connectors(edge.a()).contains(path.get(0)),
-                        "edge " + edge.a() + "<->" + edge.b() + " starts at " + path.get(0)
-                                + " which is not a declared connector of " + edge.a());
-            }
-            if (bLandmark) {
-                helper.assertTrue(layout.connectors(edge.b())
-                                .contains(path.get(path.size() - 1)),
-                        "edge " + edge.a() + "<->" + edge.b() + " ends at "
-                                + path.get(path.size() - 1)
-                                + " which is not a declared connector of " + edge.b());
-            }
-        }
-        helper.assertTrue(landmarkEdges > 0,
-                "no edges touch a safehouse - placement is unreachable");
-        // The safehouse contract: every declared doorway is physically
-        // open with its approach tunnel and interior carved. Direction is
-        // derived from the declared facing so defs with other door walls
-        // stay valid fixtures.
-        for (LandmarkLayout.Placement p : layout.placements().values()) {
-            List<LandmarkCatalog.Connector> connectors = p.definition().connectors();
-            helper.assertTrue(!connectors.isEmpty(),
-                    "safehouse " + p.definitionId() + " at " + p.nodeId()
-                            + " declares no connectors - unreachable room");
-            for (TopoPos door : layout.connectors(p.nodeId())) {
-                helper.assertTrue(mine.getBlockState(
-                                new BlockPos(door.x(), door.y(), door.z())).isAir(),
-                        "connector cell " + door + " is not open in the world");
-                helper.assertTrue(mine.getBlockState(
-                                new BlockPos(door.x(), door.y() + 1, door.z())).isAir(),
-                        "connector headroom " + door + " is not open in the world");
-                int[] dir = approachDirection(p.definition(), door, p.anchor());
-                TopoPos approach = door.offset(dir[0], 0, dir[1]);
-                helper.assertTrue(mine.getBlockState(
-                                new BlockPos(approach.x(), approach.y(), approach.z()))
-                                .isAir(),
-                        "connector approach " + approach + " is blocked in the world");
-            }
-            TopoPos centre = new TopoPos(p.anchor().x(), p.anchor().y() + 1,
-                    p.anchor().z());
-            helper.assertTrue(mine.getBlockState(
-                            new BlockPos(centre.x(), centre.y(), centre.z())).isAir(),
-                    "safehouse " + p.nodeId() + " interior centre is sealed");
-        }
-        helper.succeed();
-    }
-
-    /** The outward XZ step from a door cell toward its approach tunnel,
-     * derived from the connector's declared facing. */
-    private static int[] approachDirection(LandmarkCatalog.Definition def,
-                                           TopoPos door, TopoPos anchor) {
-        for (LandmarkCatalog.Connector c : def.connectors()) {
-            if (anchor.offset(c.x(), c.y(), c.z()).equals(door)) {
-                return switch (c.facing()) {
-                    case "east" -> new int[] {1, 0};
-                    case "west" -> new int[] {-1, 0};
-                    case "south" -> new int[] {0, 1};
-                    default -> new int[] {0, -1};
-                };
-            }
-        }
-        return new int[] {0, 0};
-    }
 
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
     public static void safehouseReserveBlocksForeignWrites(GameTestHelper helper) {

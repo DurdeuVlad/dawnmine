@@ -27,20 +27,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.ChunkResult;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
@@ -59,8 +56,9 @@ public final class MineGenerator {
     private static final int OPERATIONS_PER_TICK = 4096;
     private static final long SLICE_BUDGET_NANOS = 5_000_000L;
     private static final int PLAN_CHECK_TICKS = 200;
-    /** Bounded window of outstanding asynchronous chunk requests. */
-    private static final int CHUNK_REQUEST_WINDOW = 9;
+    /** Longest wait for unfinished chunks when the server stops. */
+    private static final long STOP_WAIT_NANOS = 30_000_000_000L;
+    private static final long STOP_POLL_NANOS = 100_000L;
     /** How often generated nodes are checked for approaching players. */
     private static final int ENCOUNTER_SCAN_TICKS = 30;
     /** Region columns being generated at once. They are requested with chunk tickets and polled:
@@ -69,6 +67,10 @@ public final class MineGenerator {
     private static final int PREGEN_WINDOW = 32;
     /** Columns at once while the server itself is short on time. */
     private static final int PREGEN_WINDOW_BUSY = 6;
+    /** Never zero, so chunks that others keep loaded can not stop the preparation. */
+    private static final int PREGEN_WINDOW_SAVING = 2;
+    /** One row of the scan with its generation border takes about 2,600 loaded chunks. */
+    private static final int PREGEN_MAX_LOADED_CHUNKS = 4_000;
     private static final long PREGEN_BUSY_TICK_NANOS = 40_000_000L;
     /** A column that never finishes is skipped after this long, so it cannot keep the mine closed. */
     private static final int PREGEN_COLUMN_TIMEOUT_TICKS = 6_000;
@@ -78,7 +80,6 @@ public final class MineGenerator {
     private static final int LOOKAHEAD_TICKS = 20;
     /** Chunk radius silently pregenerated ahead of each mine occupant. */
     private static final int LOOKAHEAD_RADIUS = 10;
-    private static final double ENCOUNTER_APPROACH_DISTANCE_SQ = 56.0 * 56.0;
     /** The run whose caves are known to be planned; empty until then. */
     private String cavesPlannedRunId = "";
     /** True while no run is being prepared and every chunk request has been let go. */
@@ -107,10 +108,9 @@ public final class MineGenerator {
     private long lastEncounterScan = Long.MIN_VALUE;
     private Map<String, TopoEdge> edgesBySegmentId = Map.of();
     private Set<String> jackpotNodeIds = null;
-    private Map<Long, List<TopoNode>> nodesByChunk = Map.of();
     private List<OwnedVolume> ownedVolumes = List.of();
-    /** Outstanding chunk futures, keyed by packed chunk coordinate. */
-    private final Map<Long, CompletableFuture<?>> chunkRequests = new LinkedHashMap<>();
+    /** The chunks the active segment is built on, with their neighbours. */
+    private Set<Long> segmentChunks = Set.of();
     /** Region tickets this generator owns; released on every terminal path. */
     private final Set<Long> heldTickets = new HashSet<>();
     /** Whole-region pregen: every shell column is generated before entry
@@ -178,7 +178,6 @@ public final class MineGenerator {
         topology = null;
         jackpotNodeIds = null;
         activePlan = null;
-        chunkRequests.clear();
         prepStartedNanos = System.nanoTime();
         prepCompletionLogged = false;
         MineRunData data = manager.data();
@@ -295,14 +294,11 @@ public final class MineGenerator {
                 loadedTopologyFingerprint = planned.fingerprint();
                 activePlan = null;
                 edgesBySegmentId = indexEdges(planned);
-                nodesByChunk = indexNodes(planned);
                 ownedVolumes = List.copyOf(data.ownedVolumes());
                 pinnedOres = OreCatalog.active();
                 pinnedMotifs = MotifCatalog.active();
                 pinnedLandmarks = LandmarkCatalog.definitions();
-                placedLandmarkNodeIds = Set.copyOf(
-                        PassageNetwork.of(planned, ARRIVAL, pinnedLandmarks).landmarks()
-                                .placements().keySet());
+                placedLandmarkNodeIds = Set.of(); // the cave layers place their own landmarks
                 expectedSegments = PreparationPlan.expectedSegments(
                         planned, placedLandmarkNodeIds);
                 releaseChunkRequests();
@@ -374,15 +370,13 @@ public final class MineGenerator {
         return (int) Math.min(99, 100L * pregenCompletedCount / total);
     }
 
-    /** One honest percentage for players: segments and terrain pregen weigh
-     * equally, and it never reads 100 until entry actually opens. */
+    /** One honest percentage for players: the share of the terrain that is built, the same number the
+     * progress messages use. It never reads 100 until entry actually opens. */
     public synchronized int preparationPercent() {
         if (preparationComplete()) {
             return 100;
         }
-        PreparationPlan.Progress prep = preparation();
-        int segments = prep.expected() > 0 ? prep.percent() : 0;
-        return Math.min(99, (segments + pregenPercent()) / 2);
+        return Math.min(99, pregenPercent());
     }
 
     /** Readiness is checked outside the tick loop too (entry gating), so the
@@ -417,14 +411,11 @@ public final class MineGenerator {
             loadedRunId = data.runId();
             loadedTopologyFingerprint = planned.fingerprint();
             edgesBySegmentId = indexEdges(planned);
-            nodesByChunk = indexNodes(planned);
             ownedVolumes = List.copyOf(data.ownedVolumes());
             pinnedOres = OreCatalog.active();
             pinnedMotifs = MotifCatalog.active();
             pinnedLandmarks = LandmarkCatalog.definitions();
-            placedLandmarkNodeIds = Set.copyOf(
-                    PassageNetwork.of(planned, ARRIVAL, pinnedLandmarks).landmarks()
-                            .placements().keySet());
+            placedLandmarkNodeIds = Set.of(); // the cave layers place their own landmarks
             expectedSegments = PreparationPlan.expectedSegments(
                     planned, placedLandmarkNodeIds);
             resetRegionPregen(data);
@@ -441,6 +432,15 @@ public final class MineGenerator {
             return true;
         }
         if (!manager.cavesPlannedOrStarted()) {
+            return false;
+        }
+        ServerLevel mine = manager.mineLevel();
+        if (mine == null) {
+            return false;
+        }
+        Set<Long> padChunks = new HashSet<>();
+        addWithNeighbours(padChunks, ARRIVAL);
+        if (!holdUntilLoaded(mine, padChunks)) {
             return false;
         }
         cavesPlannedRunId = data.runId();
@@ -474,6 +474,10 @@ public final class MineGenerator {
                     return;
                 }
                 activePlan = createPlan(segmentId);
+                segmentChunks = new HashSet<>();
+                for (SegmentGeometry.BlockOperation operation : activePlan.operations()) {
+                    addWithNeighbours(segmentChunks, operation.position());
+                }
                 profiledSegmentId = segmentId;
                 segmentElapsedNanos = 0;
                 segmentMaxSliceNanos = 0;
@@ -494,7 +498,7 @@ public final class MineGenerator {
                 return;
             }
 
-            if (!requestUpcomingChunks(mine, activePlan, cursor)) {
+            if (!holdUntilLoaded(mine, segmentChunks)) {
                 return;
             }
 
@@ -515,13 +519,6 @@ public final class MineGenerator {
                     failSegment(data, "segment " + segmentId + " overlapped a structure reserve at "
                             + MineManager.describePos(blockPos));
                     return;
-                }
-                if (!mine.getChunkSource().hasChunk(blockPos.getX() >> 4, blockPos.getZ() >> 4)) {
-                    break;
-                }
-                if (operation.kind() == SegmentGeometry.BlockKind.ORE
-                        && !oreNeighboursLoaded(mine, blockPos)) {
-                    break;
                 }
                 long operationStarted = System.nanoTime();
                 if (applyOperation(mine, blockPos, operation, position.y())) {
@@ -555,85 +552,34 @@ public final class MineGenerator {
         }
     }
 
-    /** Issues bounded asynchronous chunk requests for the next operations of
-     * the active segment (at most {@link #CHUNK_REQUEST_WINDOW} outstanding),
-     * so the writer never stalls the server thread waiting on world load. */
-    private boolean requestUpcomingChunks(ServerLevel mine, SegmentGeometry.SegmentPlan plan, int cursor) {
-        for (Map.Entry<Long, CompletableFuture<?>> entry : chunkRequests.entrySet()) {
-            CompletableFuture<?> future = entry.getValue();
-            if (future.isCompletedExceptionally() || future.isCancelled()) {
-                failSegment(manager.data(), "chunk " + entry.getKey()
-                        + " load request failed during preparation");
-                return false;
-            }
-            if (future.isDone() && future.getNow(null) instanceof ChunkResult<?> result
-                    && !result.isSuccess()) {
-                failSegment(manager.data(), "chunk " + entry.getKey()
-                        + " unavailable during preparation: " + result.getError());
-                return false;
+    private static void addWithNeighbours(Set<Long> chunks, TopoPos pos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                chunks.add(ChunkPos.asLong((pos.x() >> 4) + dx, (pos.z() >> 4) + dz));
             }
         }
-        Set<Long> needed = new java.util.LinkedHashSet<>();
-        List<SegmentGeometry.BlockOperation> operations = plan.operations();
-        SegmentGeometry.BlockOperation first = operations.get(cursor);
-        if (first.kind() == SegmentGeometry.BlockKind.ORE) {
-            TopoPos pos = first.position();
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    needed.add(ChunkPos.asLong((pos.x() >> 4) + dx, (pos.z() >> 4) + dz));
-                }
-            }
-        } else {
-            for (int i = cursor; i < operations.size() && needed.size() < CHUNK_REQUEST_WINDOW; i++) {
-                TopoPos pos = operations.get(i).position();
-                needed.add(ChunkPos.asLong(pos.x() >> 4, pos.z() >> 4));
-            }
-        }
-        chunkRequests.entrySet().removeIf(entry ->
-                !needed.contains(entry.getKey()) || entry.getValue().isDone());
+    }
+
+    /** Holds tickets for exactly these chunks and says when all of them can be used. Block work before that
+     * would stop the server thread until the chunk is generated. hasChunk is no help here: it is
+     * true as soon as a chunk is asked for. */
+    private boolean holdUntilLoaded(ServerLevel mine, Set<Long> chunks) {
         heldTickets.removeIf(packed -> {
-            if (needed.contains(packed)) {
+            if (chunks.contains(packed)) {
                 return false;
             }
             releaseTicket(mine, packed);
             return true;
         });
-        for (Long packed : needed) {
-            int cx = ChunkPos.getX(packed);
-            int cz = ChunkPos.getZ(packed);
-            ChunkPos chunkPos = new ChunkPos(cx, cz);
-            if (!heldTickets.contains(packed)) {
-                // Own the load explicitly so it can be released deterministically.
-                mine.getChunkSource().addRegionTicket(GENERATION_TICKET, chunkPos, 0, chunkPos);
-                heldTickets.add(packed);
+        boolean loaded = true;
+        for (long packed : chunks) {
+            ChunkPos pos = new ChunkPos(packed);
+            if (heldTickets.add(packed)) {
+                mine.getChunkSource().addRegionTicket(GENERATION_TICKET, pos, 0, pos);
             }
-            if (mine.getChunkSource().hasChunk(cx, cz) || chunkRequests.containsKey(packed)) {
-                continue;
-            }
-            CompletableFuture<?> future = mine.getChunkSource()
-                    .getChunkFuture(cx, cz, ChunkStatus.FULL, true);
-            future.whenComplete((result, error) -> {
-                if (error != null) {
-                    LOGGER.error("[dawnmine] chunk ({},{}) load failed during preparation: {}",
-                            cx, cz, error.getMessage());
-                }
-            });
-            chunkRequests.put(packed, future);
+            loaded &= mine.getChunkSource().getChunkNow(pos.x, pos.z) != null;
         }
-        return true;
-    }
-
-    private static boolean oreNeighboursLoaded(ServerLevel mine, BlockPos pos) {
-        int cx = pos.getX() >> 4;
-        int cz = pos.getZ() >> 4;
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (!mine.getChunkSource().hasChunk(cx + dx, cz + dz)) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return loaded;
     }
 
     private void releaseTicket(ServerLevel mine, long packed) {
@@ -724,7 +670,7 @@ public final class MineGenerator {
                                 + totalColumns + " columns).");
             }
         }
-        int window = server.getAverageTickTimeNanos() > PREGEN_BUSY_TICK_NANOS ? PREGEN_WINDOW_BUSY : PREGEN_WINDOW;
+        int window = pregenWindow(server.getAverageTickTimeNanos(), mine.getChunkSource().getLoadedChunksCount());
         while (pregenRequests.size() < window) {
             Long packed = pregenPriority.pollFirst();
             if (packed == null) {
@@ -740,12 +686,22 @@ public final class MineGenerator {
         if (pregenScanX > pregenMaxX && pregenPriority.isEmpty() && pregenRequests.isEmpty()) {
             pregenComplete = true;
             manager.data().markPregenComplete();
+            CaveTerrain.keepOnly(manager.data().seed(), DawnmineConfig.mineRegionRadiusChunks());
             if (!pregenCompletionLogged) {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",
                         manager.data().runId(), pregenPlanned.size());
             }
         }
+    }
+
+    /** How many columns may be in flight. A slow disk or a small heap saves finished chunks later than
+     * they are made; without the brake they pile up until the server only collects garbage. */
+    static int pregenWindow(long averageTickNanos, int loadedChunks) {
+        if (loadedChunks > PREGEN_MAX_LOADED_CHUNKS) {
+            return PREGEN_WINDOW_SAVING;
+        }
+        return averageTickNanos > PREGEN_BUSY_TICK_NANOS ? PREGEN_WINDOW_BUSY : PREGEN_WINDOW;
     }
 
     /** Next ungenerated column in the row-major shell scan, or null when the
@@ -811,10 +767,9 @@ public final class MineGenerator {
         }
     }
 
-    /** Drops all outstanding chunk requests: run change, reset, failure,
+    /** Drops all chunk tickets: run change, reset, failure,
      * shutdown, and segment completion all funnel here. */
     private void releaseChunkRequests() {
-        chunkRequests.clear();
         resetRegionPregen(manager.data());
         ServerLevel mine = manager.mineLevel();
         if (mine != null) {
@@ -826,18 +781,39 @@ public final class MineGenerator {
         activePlan = null;
     }
 
-    /** Count of generator-owned region tickets; exposed for tests/status. */
-    public synchronized int heldTicketCount() {
-        return heldTickets.size();
-    }
-
     /** ServerStoppingEvent hook: drop all owned tickets before save. */
     public synchronized void onServerStopping() {
         if (structureWork != null) {
             structureWork.finish();
             structureWork = null;
         }
+        finishRequestedChunks();
         releaseChunkRequests();
+    }
+
+    /** Lets the chunks that are being made right now finish before the server closes its worlds. Minecraft
+     * gives chunk work one millisecond per round while it stops; with a few hundred half made
+     * chunks that is used up by looking at them, the work never gets its turn and the server never stops. */
+    private void finishRequestedChunks() {
+        ServerLevel mine = manager.mineLevel();
+        if (mine == null) {
+            return;
+        }
+        Set<Long> unfinished = new HashSet<>(pregenRequests.keySet());
+        unfinished.addAll(heldTickets);
+        long deadline = System.nanoTime() + STOP_WAIT_NANOS;
+        while (System.nanoTime() < deadline) {
+            unfinished.removeIf(packed -> mine.getChunkSource()
+                    .getChunkNow(ChunkPos.getX(packed), ChunkPos.getZ(packed)) != null);
+            if (unfinished.isEmpty()) {
+                return;
+            }
+            if (!mine.getChunkSource().pollTask()) {
+                java.util.concurrent.locks.LockSupport.parkNanos(STOP_POLL_NANOS);
+            }
+        }
+        LOGGER.warn("[dawnmine] {} chunks of the mine were still being made when the server stopped.",
+                unfinished.size());
     }
 
     private void notePreparationComplete(MineRunData data) {
@@ -896,163 +872,6 @@ public final class MineGenerator {
             server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
                     "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there."),
                     false);
-        }
-    }
-
-    /** Closes every standable pocket the carve left unreachable from the
-     * arrival point without placing a block, in up to 25 passes (sealing
-     * one round can expose new floor support that unlocks more cells to
-     * re-check - real but diminishing gains past the first pass; the
-     * worst case measured empirically across five fuzzed seeds converged
-     * by pass 19, so 25 leaves real margin). Runs once, here, after every
-     * segment (node, edge, hub, landmarks, dress, motifs) is already
-     * placed in the real world - this is deliberate: an earlier attempt
-     * ran inside a single segment's own local plan, before doorways from
-     * neighboring edges existed yet, and mistook legitimate not-yet-carved
-     * connections for traps. Reuses {@link MineTraversal}'s own walk model
-     * and {@link UnreachablePocketSealer}'s own batch-safe algorithm
-     * unchanged (via a read-through adapter over the real level) rather
-     * than a second, divergent implementation.
-     *
-     * <p>Scans every node's own box, a windowed scan along every edge's
-     * own passage centerline ({@link SegmentGeometry#edgeSealWindows}),
-     * AND the hub's own fixed footprint.
-     * A node-only scan was the original design: it empirically converges
-     * (stops finding anything new to seal) while still leaving hundreds
-     * of real trapped cells per seed sitting inside corridor segments and
-     * the hub, because an edge is not a topology node and the hub is not
-     * a topology node OR edge - neither was ever scanned. Adding both
-     * closed every fuzzed seed to exactly zero residual trapped cells. */
-    private int sealUnreachablePockets(ServerLevel mine, TopologyPlan topology) {
-        RealWorldBlocks world = new RealWorldBlocks(mine);
-        PassageNetwork network = PassageNetwork.of(topology, ARRIVAL);
-        int totalSealed = 0;
-        for (int pass = 0; pass < 25; pass++) {
-            Set<TopoPos> reachable = MineTraversal.reachableFrom(ARRIVAL, world, 5_000_000);
-            Set<TopoPos> toSeal = new HashSet<>();
-            for (TopoNode node : topology.nodes()) {
-                TopoPos center = network.center(node.id());
-                if (center == null) {
-                    center = node.pos();
-                }
-                int hw = SegmentGeometry.roomCarveHalfWidth(node.kind());
-                int hh = SegmentGeometry.roomCarveHalfHeight(node.kind());
-                TopoPos min = center.offset(-hw, -hh, -hw);
-                TopoPos max = center.offset(hw, hh, hw);
-                toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable, min, max));
-            }
-            for (TopoEdge topoEdge : topology.edges()) {
-                List<TopoPos> path = SegmentGeometry.passageCenterline(topology, topoEdge);
-                for (TopoPos[] window : SegmentGeometry.edgeSealWindows(path)) {
-                    toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable,
-                            window[0], window[1]));
-                }
-            }
-            // The hub is a fixed, authored structure, not a topology node or
-            // edge, so neither scan above ever covers it - confirmed
-            // empirically: running node+edge scanning to full convergence
-            // still left every residual trapped cell sitting inside the
-            // hub's own footprint (the scan keeps a 10-block margin around
-            // SAFE_MIN/SAFE_MAX).
-            toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable,
-                    HubLayout.SAFE_MIN.offset(-10, -2, -10), HubLayout.SAFE_MAX.offset(10, 2, 10)));
-            if (toSeal.isEmpty()) {
-                break;
-            }
-            for (TopoPos pos : toSeal) {
-                BlockPos real = new BlockPos(pos.x(), pos.y(), pos.z());
-                SegmentGeometry.BlockOperation op =
-                        new SegmentGeometry.BlockOperation(pos, SegmentGeometry.BlockKind.WALL_SKIN);
-                mine.setBlock(real, blockFor(op, real, pos.y()), Block.UPDATE_CLIENTS);
-                world.markSealed(pos);
-            }
-            totalSealed += toSeal.size();
-        }
-        return totalSealed;
-    }
-
-    /** Read-through view of a real level's blocks as the {@code
-     * BlockKind}-keyed map {@link MineTraversal} and {@link
-     * UnreachablePocketSealer} already operate on, so the exact same,
-     * already-verified algorithm runs against real blocks with no second,
-     * divergent implementation. Caches reads (and seal writes) per pass;
-     * only {@code get} is used by either algorithm. */
-    private static final class RealWorldBlocks extends java.util.AbstractMap<TopoPos, SegmentGeometry.BlockKind> {
-        private final ServerLevel mine;
-        private final Map<TopoPos, SegmentGeometry.BlockKind> cache = new HashMap<>();
-
-        RealWorldBlocks(ServerLevel mine) {
-            this.mine = mine;
-        }
-
-        void markSealed(TopoPos pos) {
-            cache.put(pos, SegmentGeometry.BlockKind.WALL_SKIN);
-        }
-
-        @Override
-        public SegmentGeometry.BlockKind get(Object keyObj) {
-            if (!(keyObj instanceof TopoPos pos)) {
-                return null;
-            }
-            return cache.computeIfAbsent(pos, p -> {
-                BlockPos real = new BlockPos(p.x(), p.y(), p.z());
-                // Generation releases each chunk's ticket as its window
-                // moves past it (see requestUpcomingChunks), so by the time
-                // this runs - after the whole run is placed - most of the
-                // mine's chunks may no longer be resident. Treating an
-                // unloaded chunk as solid would falsely wall off exactly
-                // the thing this pass exists to fix. The chunk is already
-                // fully generated at this point, so forcing it back into
-                // memory is a resident-cache/disk read, never a
-                // regeneration.
-                mine.getChunk(real.getX() >> 4, real.getZ() >> 4);
-                BlockState state = mine.getBlockState(real);
-                if (state.is(Blocks.RAIL)) {
-                    return SegmentGeometry.BlockKind.RAIL;
-                }
-                return state.isAir() ? SegmentGeometry.BlockKind.OPEN : null;
-            });
-        }
-
-        @Override
-        public Set<Entry<TopoPos, SegmentGeometry.BlockKind>> entrySet() {
-            throw new UnsupportedOperationException(
-                    "RealWorldBlocks is a read-through view over live chunks; only get() is supported");
-        }
-    }
-
-    /** Encounter sites only spawn when a player actually approaches their
-     * room; whole-run preparation must not populate the mine in advance. */
-    private void spawnApproachingEncounters(MineRunData data, ServerLevel mine) {
-        if (mine == null || topology == null) {
-            return;
-        }
-        Set<String> completed = new HashSet<>(data.completedGenerationSegments());
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.serverLevel() != mine) {
-                continue;
-            }
-            int chunkX = player.blockPosition().getX() >> 4;
-            int chunkZ = player.blockPosition().getZ() >> 4;
-            for (int dz = -4; dz <= 4; dz++) {
-                for (int dx = -4; dx <= 4; dx++) {
-                    List<TopoNode> candidates = nodesByChunk.get(chunkKey(chunkX + dx, chunkZ + dz));
-                    if (candidates == null) {
-                        continue;
-                    }
-                    for (TopoNode node : candidates) {
-                        if (!completed.contains("node:" + node.id())
-                                || data.hasClaimedEncounterSite("node:" + node.id())) {
-                            continue;
-                        }
-                        if (player.distanceToSqr(node.pos().x() + 0.5, node.pos().y(),
-                                node.pos().z() + 0.5) > ENCOUNTER_APPROACH_DISTANCE_SQ) {
-                            continue;
-                        }
-                        MineEncounterManager.onNodeGenerated(server, physicalNode(node));
-                    }
-                }
-            }
         }
     }
 
@@ -1540,6 +1359,10 @@ public final class MineGenerator {
             }
             savedHubPlaced = false;
         }
+        ServerLevel mine = manager.mineLevel();
+        if (mine != null) {
+            holdUntilLoaded(mine, Set.of());
+        }
         if (segmentId.startsWith("node:")) {
             TopoNode node = topology.node(segmentId.substring("node:".length()));
             if (node != null) {
@@ -1609,23 +1432,6 @@ public final class MineGenerator {
         return Map.copyOf(indexed);
     }
 
-    private Map<Long, List<TopoNode>> indexNodes(TopologyPlan plan) {
-        Map<Long, List<TopoNode>> indexed = new HashMap<>();
-        for (TopoNode node : plan.nodes()) {
-            TopoPos center = PassageNetwork.of(plan, ARRIVAL).center(node.id());
-            node = new TopoNode(node.id(), node.kind(), node.region(), center,
-                    node.features(), node.label());
-            int chunkX = node.pos().x() >> 4;
-            int chunkZ = node.pos().z() >> 4;
-            indexed.computeIfAbsent(chunkKey(chunkX, chunkZ), ignored -> new ArrayList<>()).add(node);
-        }
-        Map<Long, List<TopoNode>> frozen = new HashMap<>();
-        for (Map.Entry<Long, List<TopoNode>> entry : indexed.entrySet()) {
-            frozen.put(entry.getKey(), List.copyOf(entry.getValue()));
-        }
-        return Map.copyOf(frozen);
-    }
-
     private TopoNode physicalNode(TopoNode node) {
         TopoPos center = PassageNetwork.of(topology, ARRIVAL, pinnedLandmarks).center(node.id());
         return new TopoNode(node.id(), node.kind(), node.region(),
@@ -1633,7 +1439,4 @@ public final class MineGenerator {
                 node.features(), node.label());
     }
 
-    private static long chunkKey(int x, int z) {
-        return ((long) x << 32) ^ (z & 0xFFFF_FFFFL);
-    }
 }
