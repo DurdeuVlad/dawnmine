@@ -734,6 +734,7 @@ public final class MineGenerator {
         if (pregenScanX > pregenMaxX && pregenPriority.isEmpty() && pregenRequests.isEmpty()) {
             pregenComplete = true;
             manager.data().markPregenComplete();
+            CaveTerrain.keepOnly(manager.data().seed(), DawnmineConfig.mineRegionRadiusChunks());
             if (!pregenCompletionLogged) {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",

@@ -57,6 +57,21 @@ public final class CaveWorldGameTests {
         PreparedFixture.awaitPrepared(helper, CaveWorldGameTests::checkResetRock);
     }
 
+    @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
+    public static void aFinishedMineHoldsOnlyItsOwnPlan(GameTestHelper helper) {
+        PreparedFixture.awaitPrepared(helper, CaveWorldGameTests::checkHeldPlans);
+    }
+
+    private static void checkHeldPlans(GameTestHelper helper) {
+        long seed = MineManager.get(helper.getLevel().getServer()).data().seed();
+        int shell = DawnmineConfig.mineRegionRadiusChunks();
+        CaveStack today = CaveTerrain.stack(seed, shell);
+        CaveTerrain.stack(seed + 1, shell);
+        CaveTerrain.keepOnly(seed, shell);
+        helper.assertValueEqual(CaveTerrain.plansHeld(), 1, "cave plans held after the mine is finished");
+        helper.assertTrue(CaveTerrain.stack(seed, shell) == today, "the plan of the open mine was dropped");
+    }
+
     /** The generator and the daily reset build the rock on two paths; they must agree. */
     private static void checkResetRock(GameTestHelper helper) {
         ServerLevel mine = mine(helper);

@@ -7,19 +7,19 @@ package com.dwurdy.dawnmine.cave;
  */
 public final class LayerRock {
     public enum Rock {
-        STONE, ANDESITE, GRANITE, MOSSY_COBBLESTONE,
+        STONE, ANDESITE, GRANITE, DIRT, COBBLESTONE, MOSSY_COBBLESTONE,
         DEEPSLATE, TUFF, COBBLED_DEEPSLATE,
         BLACKSTONE, SMOOTH_BASALT, BASALT,
         NETHERRACK
     }
 
     private static final Rock[] BASE = {Rock.STONE, Rock.DEEPSLATE, Rock.BLACKSTONE, Rock.NETHERRACK};
-    /** Two patch rocks per layer; the third entry sits in the heart of the second one's patches. */
-    private static final Rock[][] PATCHES = {
-            {Rock.ANDESITE, Rock.GRANITE, Rock.MOSSY_COBBLESTONE},
-            {Rock.TUFF, Rock.COBBLED_DEEPSLATE, Rock.STONE},
-            {Rock.SMOOTH_BASALT, Rock.DEEPSLATE, Rock.BASALT},
-            {Rock.BASALT, Rock.BLACKSTONE, Rock.SMOOTH_BASALT}};
+    /** Kinds of patches per layer, the strongest first: the rock of the patch and the rock in its heart. */
+    private static final Rock[][][] PATCHES = {
+            {{Rock.COBBLESTONE, Rock.MOSSY_COBBLESTONE}, {Rock.ANDESITE, Rock.ANDESITE}, {Rock.GRANITE, Rock.DIRT}},
+            {{Rock.TUFF, Rock.TUFF}, {Rock.COBBLED_DEEPSLATE, Rock.STONE}},
+            {{Rock.SMOOTH_BASALT, Rock.SMOOTH_BASALT}, {Rock.DEEPSLATE, Rock.BASALT}},
+            {{Rock.BASALT, Rock.BASALT}, {Rock.BLACKSTONE, Rock.SMOOTH_BASALT}}};
 
     /** Heights where one layer's rock gives way to the next, in the rock between their caves. */
     private static final int[] BORDER_Y = {21, -28, -63};
@@ -33,7 +33,8 @@ public final class LayerRock {
     private static final int PATCH_SIZE_XZ = 9;
     private static final int PATCH_SIZE_Y = 6;
     private static final int BORDER_SIZE = 24;
-    private static final double PATCH_FROM = 0.66;
+    /** Noise above this makes a patch, per layer; the top layer has one kind more, so each is rarer. */
+    private static final double[] PATCH_FROM = {0.69, 0.66, 0.66, 0.66};
     private static final double HEART_FROM = 0.76;
     /** Mining an ore block bares the rock behind it, so patches reach one block further than the surface. */
     private static final int SURFACE_DEPTH = 2;
@@ -100,14 +101,13 @@ public final class LayerRock {
 
     private Rock patch(int layer, int x, int y, int z) {
         long salt = seed ^ (layer + 1) * 0x9E3779B97F4A7C15L;
-        if (noise(salt, x, y, z, PATCH_SIZE_XZ, PATCH_SIZE_Y) > PATCH_FROM) {
-            return PATCHES[layer][0];
+        for (int kind = 0; kind < PATCHES[layer].length; kind++) {
+            double strength = noise(salt ^ kind * 0xBF58476D1CE4E5B9L, x, y, z, PATCH_SIZE_XZ, PATCH_SIZE_Y);
+            if (strength > PATCH_FROM[layer]) {
+                return PATCHES[layer][kind][strength > HEART_FROM ? 1 : 0];
+            }
         }
-        double second = noise(~salt, x, y, z, PATCH_SIZE_XZ, PATCH_SIZE_Y);
-        if (second > HEART_FROM) {
-            return PATCHES[layer][2];
-        }
-        return second > PATCH_FROM ? PATCHES[layer][1] : null;
+        return null;
     }
 
     /** Smooth value noise in 0..1. */

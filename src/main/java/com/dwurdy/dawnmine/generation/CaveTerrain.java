@@ -60,14 +60,15 @@ public final class CaveTerrain {
 
     private static final java.util.IdentityHashMap<CaveStack, CompletableFuture<Marks>> MARK_PLANS =
             new java.util.IdentityHashMap<>();
-    private static volatile CaveStack lastMarkStack;
-    private static volatile Marks lastMarks;
+    /** The marks used last with their stack, in one value so that no thread can pair a stack with another's marks. */
+    private record LastMarks(CaveStack stack, Marks marks) { }
+    private static volatile LastMarks lastMarks;
 
     /** The landmarks of a stack: planned once per stack outside any lock; the current and previous run are held. */
     private static Marks marks(CaveStack stack, long seed) {
-        Marks fast = lastMarks;
-        if (fast != null && lastMarkStack == stack) {
-            return fast;
+        LastMarks fast = lastMarks;
+        if (fast != null && fast.stack() == stack) {
+            return fast.marks();
         }
         CompletableFuture<Marks> future;
         boolean planner = false;
@@ -108,9 +109,35 @@ public final class CaveTerrain {
             }
         }
         Marks made = future.join();
-        lastMarks = made;
-        lastMarkStack = stack;
+        lastMarks = new LastMarks(stack, made);
         return made;
+    }
+
+    /** Frees the plans of earlier runs (a stack is tens of MB) once the mine of this seed is finished. */
+    static void keepOnly(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> kept;
+        synchronized (CACHE) {
+            CACHE.keySet().retainAll(java.util.Set.of(seed + ":" + shellRadiusChunks));
+            kept = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        CaveStack stack = kept == null || !kept.isDone() || kept.isCompletedExceptionally() ? null : kept.join();
+        synchronized (MARK_PLANS) {
+            MARK_PLANS.keySet().removeIf(held -> held != stack);
+        }
+        synchronized (ORES) {
+            ORES.keySet().removeIf(held -> held != stack);
+        }
+        LastMarks last = lastMarks;
+        if (last != null && last.stack() != stack) {
+            lastMarks = null;
+        }
+    }
+
+    /** How many cave plans are held in memory. */
+    static int plansHeld() {
+        synchronized (CACHE) {
+            return CACHE.size();
+        }
     }
 
     /** Frees every held plan (a stack is tens of MB) once a server has stopped. */
@@ -125,7 +152,6 @@ public final class CaveTerrain {
             ORES.clear();
         }
         lastMarks = null;
-        lastMarkStack = null;
     }
 
     /** The boss's cavern, or null while the run is still being planned or when no cavern is wide enough. */
@@ -362,35 +388,6 @@ public final class CaveTerrain {
         return marksFuture.isDone();
     }
 
-    /** Rock variety for the floor and ceiling surfaces a player actually sees: layer 0 mixes in
-     * cobblestone, a mossy ("moist") variant, andesite, granite and the odd dirt patch instead of
-     * plain stone throughout; layer 3 (the nether layer) is netherrack with basalt patches instead
-     * of overworld stone. Null means "leave the plain rock as-is". Deterministic per column so a
-     * reset regenerates the same look. */
-    private static BlockState wallPaletteState(int layer, long seed, int x, int z) {
-        long h = mix(seed ^ (layer * 0x9E3779B97F4A7C15L) ^ ((long) x * 0xC2B2AE3D27D4EB4FL)
-                ^ ((long) z * 0x165667B19E3779F9L));
-        int r = (int) (Long.remainderUnsigned(h, 100));
-        if (layer == 0) {
-            if (r < 45) return null; // plain stone majority
-            if (r < 65) return COBBLESTONE;
-            if (r < 75) return MOSSY_COBBLESTONE;
-            if (r < 85) return ANDESITE;
-            if (r < 93) return GRANITE;
-            return DIRT;
-        }
-        if (layer == 3) {
-            return r < 75 ? NETHERRACK : BASALT;
-        }
-        return null;
-    }
-
-    private static long mix(long z) {
-        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
-        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
-        return z ^ (z >>> 31);
-    }
-
     /** A real stair block for one tread of a staircase descent, facing the direction of travel. */
     private static BlockState stairState(CaveStack.StairTread tread) {
         Direction facing = tread.dx() > 0 ? Direction.EAST : tread.dx() < 0 ? Direction.WEST
@@ -405,6 +402,8 @@ public final class CaveTerrain {
             case STONE -> STONE;
             case ANDESITE -> ANDESITE;
             case GRANITE -> GRANITE;
+            case DIRT -> DIRT;
+            case COBBLESTONE -> COBBLESTONE;
             case MOSSY_COBBLESTONE -> MOSSY_COBBLESTONE;
             case DEEPSLATE -> DEEPSLATE;
             case TUFF -> TUFF;
@@ -443,11 +442,6 @@ public final class CaveTerrain {
                     int top = floor + sheet.heightAt(x, z);
                     for (int y = floor + 1; y <= top; y++) {
                         chunk.setBlockState(pos.set(x, y, z), AIR, false);
-                    }
-                    BlockState wallPalette = wallPaletteState(layer, seed, x, z);
-                    if (wallPalette != null) {
-                        chunk.setBlockState(pos.set(x, floor, z), wallPalette, false);
-                        chunk.setBlockState(pos.set(x, top + 1, z), wallPalette, false);
                     }
                 }
                 int[] spans = stack.tubeSpans(x, z);
@@ -546,15 +540,6 @@ public final class CaveTerrain {
                 int floor = sheet.floorAt(x, z);
                 int top = floor + sheet.heightAt(x, z);
                 open(states, minY, floor + 1, top);
-                BlockState wallPalette = wallPaletteState(layer, seed, x, z);
-                if (wallPalette != null) {
-                    if (floor >= minY && floor < minY + height) {
-                        states[floor - minY] = wallPalette;
-                    }
-                    if (top + 1 >= minY && top + 1 < minY + height) {
-                        states[top + 1 - minY] = wallPalette;
-                    }
-                }
             }
         }
         int[] spans = stack.tubeSpans(x, z);

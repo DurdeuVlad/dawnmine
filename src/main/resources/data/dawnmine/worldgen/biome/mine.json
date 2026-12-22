@@ -4,7 +4,7 @@
   },
   "downfall": 0.4,
   "effects": {
-    "fog_color": 12638463,
+    "fog_color": 723728,
     "mood_sound": {
       "block_search_extent": 8,
       "offset": 2.0,
@@ -17,12 +17,12 @@
       "replace_current_music": false,
       "sound": "minecraft:music.overworld.dripstone_caves"
     },
-    "sky_color": 7907327,
+    "sky_color": 723728,
     "water_color": 4159204,
     "water_fog_color": 329011
   },
   "features": [],
-  "has_precipitation": true,
+  "has_precipitation": false,
   "spawn_costs": {},
   "spawners": {
     "ambient": [],
