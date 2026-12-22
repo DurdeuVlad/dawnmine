@@ -17,6 +17,7 @@ import com.dwurdy.dawnmine.topology.TopologyPlan;
 import com.dwurdy.dawnmine.topology.TopologyReport;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -27,6 +28,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.DimensionDataStorage;
@@ -860,6 +863,40 @@ public class MineManager {
         return true;
     }
 
+    /** Keeps the surroundings of an arrival loaded until the player's own chunk loading takes over. */
+    private static final TicketType<ChunkPos> ARRIVAL_TICKET = TicketType.create(
+            "dawnmine_arrival", Comparator.comparingLong(ChunkPos::toLong), 200);
+
+    /**
+     * Loads the place where {@link #leave} would put this player in the background; true once it is there.
+     * Moving a player into a chunk that is still on disk makes the whole server wait for it.
+     */
+    boolean arrivalLoaded(ServerPlayer player) {
+        MineRunData.ReturnPoint back = data.returnPoint(player.getUUID());
+        ServerLevel level = back == null ? null : server.getLevel(back.dimension());
+        BlockPos at;
+        if (level != null) {
+            at = BlockPos.containing(back.x(), back.y(), back.z());
+        } else {
+            level = server.overworld();
+            at = data.surfaceExit() != null ? data.surfaceExit() : level.getSharedSpawnPos();
+        }
+        ChunkPos center = new ChunkPos(at);
+        holdArrival(level, center);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (level.getChunkSource().getChunkNow(center.x + dx, center.z + dz) == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void holdArrival(ServerLevel level, ChunkPos center) {
+        level.getChunkSource().addRegionTicket(ARRIVAL_TICKET, center, 2, center);
+    }
+
     public enum LeaveResult { LEFT, NOT_INSIDE, FAILED }
 
     public synchronized LeaveResult leave(ServerPlayer player) {
@@ -908,6 +945,7 @@ public class MineManager {
             y = base.getY();
             z = base.getZ() + 0.5;
         }
+        holdArrival(destination, new ChunkPos(landing));
         try {
             teleportWithMenuSafety(player, destination, x, y, z, yaw, pitch);
         } catch (Exception e) {

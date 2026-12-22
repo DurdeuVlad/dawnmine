@@ -100,6 +100,7 @@ public final class MineDailyReset {
     /** The column the cleanup waits for and since when. */
     private int waitingColumn = -1;
     private long waitingSinceTick;
+    private long arrivalsAwaitedSinceTick = Long.MIN_VALUE;
     private int settleTicks;
     private long retryNotBeforeTick = Long.MIN_VALUE;
     private List<BlockState> flatLayers;
@@ -261,14 +262,16 @@ public final class MineDailyReset {
         // records and consumes it during FINALIZING.
         data.armPendingSeed(data.computeNextSeed(
                 server.getWorldData().worldGenOptions().seed()));
-        // Plan the incoming run's caves in the background so the first restore does not stall a tick.
-        com.dwurdy.dawnmine.generation.CaveTerrain.prepareAsync(data.pendingSeed(),
-                com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks());
         data.beginDailyReset(dueKey);
-        evacuees += evacuateOccupants();
+        int inside = manager.livingOccupants().size();
+        // The incoming caves are planned once everybody is out (driveCleaning): planning keeps the threads
+        // busy that load the chunks the players arrive in.
+        if (arrivalsLoaded()) {
+            evacuees += evacuateOccupants();
+        }
         MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
                 "Daily mine reset " + dueKey + " started; entry is locked until the new run is ready.");
-        LOGGER.info("[dawnmine] Daily reset {} started (occupants evacuated: {}).", dueKey, evacuees);
+        LOGGER.info("[dawnmine] Daily reset {} started (players inside: {}).", dueKey, inside);
     }
 
     private void resetSessionState() {
@@ -291,6 +294,7 @@ public final class MineDailyReset {
         entitiesDiscarded = 0;
         columnsMissing = 0;
         evacuees = 0;
+        arrivalsAwaitedSinceTick = Long.MIN_VALUE;
     }
 
     private void ensureCleanupState(MineRunData data) {
@@ -354,6 +358,9 @@ public final class MineDailyReset {
         // A reset owns the mine no matter which status a crash left behind.
         if (data.status() != RunStatus.RESETTING) {
             data.markStatus(RunStatus.RESETTING);
+        }
+        if (!arrivalsLoaded()) {
+            return;
         }
         evacuees += evacuateOccupants();
         if (!manager.livingOccupants().isEmpty()) {
@@ -450,6 +457,9 @@ public final class MineDailyReset {
         // misreport the checked-column count in the completion summary.
         ensureCleanupState(data);
         entitiesDiscarded += discardOwnedEntities(mine);
+        if (!arrivalsLoaded()) {
+            return;
+        }
         evacuees += evacuateOccupants();
         List<MineManager.Step> steps = manager.initialize();
         if (steps.stream().allMatch(MineManager.Step::ok)) {
@@ -723,6 +733,22 @@ public final class MineDailyReset {
     // ------------------------------------------------------------------
     // Evacuation and entity/drop purge
     // ------------------------------------------------------------------
+
+    /** Whether everybody inside can be moved without the server waiting for chunks; true after a few seconds anyway. */
+    private boolean arrivalsLoaded() {
+        boolean loaded = true;
+        for (ServerPlayer player : manager.livingOccupants()) {
+            loaded &= manager.arrivalLoaded(player);
+        }
+        if (loaded) {
+            arrivalsAwaitedSinceTick = Long.MIN_VALUE;
+            return true;
+        }
+        if (arrivalsAwaitedSinceTick == Long.MIN_VALUE) {
+            arrivalsAwaitedSinceTick = server.getTickCount();
+        }
+        return server.getTickCount() - arrivalsAwaitedSinceTick > COLUMN_LOAD_PATIENCE_TICKS;
+    }
 
     /** Moves every player inside the mine to their safe surface position.
      * Runs every cleanup tick so nobody can stand inside while terrain or
