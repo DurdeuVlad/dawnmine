@@ -2,6 +2,7 @@ package com.dwurdy.dawnmine.cave;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.dwurdy.dawnmine.census.CensusAnalyzer;
@@ -187,4 +188,19 @@ class CaveStackTest {
     // guaranteed by the placement itself, and a ridge built from entries spread symmetrically in
     // all 8 compass directions has no single "far side" left to sit on. See git history for the
     // removed CaveStack.ridge and this test's prior form.
+
+    /** What '/dawnmine checkpoints' tells a player: standing at a staircase, that one is the nearest. */
+    @Test
+    void everyStaircaseIsTheNearestWayDownFromItsOwnTop() {
+        CaveStack stack = CaveStack.plan(64, 9);
+        for (CaveStack.Descent descent : stack.descents()) {
+            CaveStack.Waypoint top = descent.top();
+            int layer = stack.layerAt(top.x(), top.y(), top.z());
+            assertEquals(descent.fromLayer(), layer, descent.name());
+            assertEquals(top, stack.nearestWayDown(layer, top.x(), top.z()));
+            CaveStack.Waypoint foot = descent.bottom();
+            assertEquals(descent.fromLayer() + 1, stack.layerAt(foot.x(), foot.y(), foot.z()), descent.name());
+        }
+        assertNull(stack.nearestWayDown(stack.layers() - 1, 0, 0));
+    }
 }

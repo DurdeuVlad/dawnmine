@@ -186,16 +186,16 @@ public final class DawnmineCommand {
         lines.add("A shared daily mine for everyone on the server.");
         lines.add("");
         lines.add("Player commands (everyone):");
-        lines.add("  /dawnmine help    - this guide");
-        lines.add("  /dawnmine status  - is the mine open?");
-        lines.add("  /dawnmine enter   - travel into the shared mine");
-        lines.add("  Right-click the surface teleporter to arrive inside the underground hub.");
-        lines.add("  /dawnmine leave   - emergency return to the surface (also: exit)");
-        lines.add("  /dawnmine teleporter status - check whether the surface console is linked");
-        lines.add("  /dawnmine checkpoints - list shared generated checkpoints");
-        lines.add("  /dawnmine checkpoint <id> - travel to a generated checkpoint");
-        lines.add("  /dawnmine dispatch - open your private 54-slot Foreman's Dispatch at a checkpoint or surface depot");
-        lines.add("  /dawnmine progression - what your mine finds can become");
+        lines.add("  /dawnmine status - is the mine open, and where is the Foreman?");
+        lines.add("  /dawnmine enter - go into today's mine");
+        if (MineManager.get(src.getServer()).teleporterLanding().isPresent()) {
+            lines.add("    or right-click the entry lodestone on the surface");
+        }
+        lines.add("  /dawnmine leave - back to the surface with everything you carry");
+        lines.add("  /dawnmine progression - which layer holds what, and the pickaxe it takes");
+        lines.add("  /dawnmine checkpoints - the nearest way down, and the checkpoints found today");
+        lines.add("  /dawnmine checkpoint <id> - travel to one of them");
+        lines.add("  /dawnmine dispatch - open your private storage, the Foreman's Dispatch, in the hub or at a checkpoint");
         if (admin) {
             lines.add("");
             lines.add("Staff commands (operator level " + ADMIN_LEVEL + "+):");
@@ -314,7 +314,7 @@ public final class DawnmineCommand {
 
     private static int rewardStatus(CommandSourceStack src) {
         MineMessages.tell(src, "Configured mine combat bonuses: " + MineRewardCatalog.adminSummary());
-        MineMessages.tell(src, "These per-encounter rates are configurable by data pack; final balance is still being tuned in playtests.");
+        MineMessages.tell(src, "A data pack can change these rates per layer.");
         return 1;
     }
 
@@ -324,29 +324,13 @@ public final class DawnmineCommand {
             MineMessages.tell(src, "The mine progression graph failed to load; staff can check the server log.");
             return 0;
         }
-        List<String> lines = new ArrayList<>();
-        lines.add("=== What your mine finds can become ===");
-        lines.add("Bank finds on the surface with '/dawnmine leave' - carried gear and stored");
-        lines.add("materials are yours to keep across daily runs. Tomorrow's route goes deeper.");
-        for (String tier : new String[] {"upper", "middle", "chaos"}) {
-            List<ProgressionGraph.Upgrade> hints = graph.reachableUpgrades(tier);
-            if (hints.isEmpty()) continue;
-            String title = switch (tier) {
-                case "upper" -> "Upper Galleries";
-                case "middle" -> "Middle Descent";
-                default -> "Chaos Depths";
-            };
-            lines.add("");
-            lines.add(title + ":");
-            for (ProgressionGraph.Upgrade upgrade : hints) {
-                lines.add("  - " + upgrade.output() + ": " + firstSentence(upgrade.solves()));
-            }
+        for (net.minecraft.network.chat.Component line : MineGuide.lines()) {
+            src.sendSystemMessage(line);
         }
-        if (!src.hasPermission(ADMIN_LEVEL)) {
+        if (src.hasPermission(ADMIN_LEVEL)) {
+            List<String> lines = new ArrayList<>();
             lines.add("");
-            lines.add("Ask a server operator for the full progression report.");
-        } else {
-            lines.add("");
+            lines.add("[staff] Progression data");
             lines.add("Graph: " + graph.adminSummary());
             ProgressionGraph.Completeness completeness = graph.completeness();
             if (completeness.complete()) {
@@ -381,24 +365,15 @@ public final class DawnmineCommand {
                     lines.add("  - " + node.item() + ": " + node.reason());
                 }
             }
+            MineMessages.tellLines(src, lines);
         }
-        MineMessages.tellLines(src, lines);
         return 1;
-    }
-
-    private static String firstSentence(String text) {
-        int end = text.indexOf(". ");
-        if (end < 0) end = text.indexOf(';');
-        if (end < 0) end = Math.min(text.length(), 140);
-        String sentence = text.substring(0, Math.min(Math.min(end + 1, 160), text.length())).trim();
-        return sentence.endsWith(".") ? sentence : sentence + "…";
     }
 
     private static int checkpoints(CommandSourceStack src) {
         MineRunData data = MineManager.get(src.getServer()).data();
         if (!data.status().entryAllowed()) {
-            MineMessages.tell(src, "Dawnmine checkpoints are unavailable while the shared run is "
-                    + data.status().name().toLowerCase() + ".");
+            MineMessages.tell(src, "The mine is closed right now. '/dawnmine status' says more.");
             return 0;
         }
         List<MineRunData.CheckpointStation> stations = data.checkpointStations();
@@ -419,6 +394,11 @@ public final class DawnmineCommand {
                 }
             }
         }
+        ServerPlayer player = src.getPlayer();
+        if (player != null && player.level().dimension().equals(MineManager.MINE_DIMENSION)) {
+            String wayDown = MineManager.get(src.getServer()).wayDown(player.blockPosition());
+            if (!wayDown.isEmpty()) MineMessages.tell(src, wayDown);
+        }
         if (stations.isEmpty()) {
             MineMessages.tell(src, "Nobody has reached a checkpoint yet this run. Every staircase down "
                     + "ends at one: a timber pad with a barrel and a lodestone. The first player to step on it "
@@ -434,7 +414,7 @@ public final class DawnmineCommand {
             MineMessages.tell(src, "  " + station.label() + ", about " + station.depth()
                     + " blocks below the hub: /dawnmine checkpoint " + station.id());
         }
-        MineMessages.tell(src, "Bank/extract with '/dawnmine leave', or pick a deeper station to push onward.");
+        MineMessages.tell(src, "'/dawnmine leave' takes you to the surface with your finds.");
         return 1;
     }
 

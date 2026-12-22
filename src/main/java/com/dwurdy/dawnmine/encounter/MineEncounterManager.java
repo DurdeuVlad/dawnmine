@@ -501,8 +501,8 @@ public final class MineEncounterManager {
         ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(reward.itemId()), count);
         player.getInventory().add(stack);
         if (!stack.isEmpty()) player.drop(stack.copy(), false);
-        player.sendSystemMessage(Component.literal("Mine salvage: " + count + " "
-                + reward.itemId() + " (" + origin.region() + " encounter)"));
+        player.sendSystemMessage(Component.literal("Mine salvage: " + count + " ")
+                .append(Component.translatable(BuiltInRegistries.ITEM.get(reward.itemId()).getDescriptionId())));
         LOGGER.info("[dawnmine] Combat reward player={} entity={} source={} tier={} item={} count={} chance={}% purpose={}",
                 player.getGameProfile().getName(), entity.getUUID(), origin.sourceId(), origin.region(),
                 reward.itemId(), count, reward.chancePercent(), reward.purpose());

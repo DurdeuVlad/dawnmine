@@ -143,6 +143,28 @@ public final class CaveStack {
 
     public List<Descent> descents() { return descents; }
 
+    /** The layer whose floor is closest to this height in this column. */
+    public int layerAt(int x, int y, int z) {
+        int nearest = 0;
+        int nearestGap = Integer.MAX_VALUE;
+        for (int layer = 0; layer < sheets.length; layer++) {
+            if (!sheets[layer].contains(x, z)) continue;
+            int gap = Math.abs(y - sheets[layer].floorAt(x, z));
+            if (gap < nearestGap) {
+                nearestGap = gap;
+                nearest = layer;
+            }
+        }
+        return nearest;
+    }
+
+    /** The top of the closest staircase leading down from this layer, or null on the deepest one. */
+    public Waypoint nearestWayDown(int layer, int x, int z) {
+        return descents.stream().filter(descent -> descent.fromLayer() == layer).map(Descent::top)
+                .min(java.util.Comparator.comparingDouble(top -> Math.hypot(top.x() - x, top.z() - z)))
+                .orElse(null);
+    }
+
     /** Open y ranges {lo, hi, lo, hi, ...} of tunnel cells in a column, or null. */
     public int[] tubeSpans(int x, int z) {
         return tubeColumns.get(key(x, z));

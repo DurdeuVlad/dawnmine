@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.dwurdy.dawnmine.Dawnmine;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.encounter.MineEncounterManager;
+import com.dwurdy.dawnmine.cave.CaveStack;
 import com.dwurdy.dawnmine.cave.CheckpointSites;
 import com.dwurdy.dawnmine.generation.CaveTerrain;
 import com.dwurdy.dawnmine.generation.OreCatalog;
@@ -688,13 +689,14 @@ public class MineManager {
             return new EnterOutcome(EnterResult.FAILED,
                     "could not move you into the mine (" + e.getMessage() + "); staff can check '/dawnmine status'");
         }
-        return new EnterOutcome(EnterResult.ENTERED, WELCOME);
+        return new EnterOutcome(EnterResult.ENTERED, (WELCOME + " " + wayDown(target)).trim());
     }
 
     /** Shown to every player who arrives in the hub, by command or teleporter. */
     public static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
-            + "north side takes you back to the surface ('/dawnmine leave' works anywhere).";
+            + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
+            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down.";
 
     public enum CheckpointResult { TRAVELED, INVALID_STATE, NOT_FOUND, FAILED }
 
@@ -707,23 +709,23 @@ public class MineManager {
                 || data.status() != RunStatus.READY || !data.status().entryAllowed()
                 || !preparationComplete()) {
             return new CheckpointOutcome(CheckpointResult.INVALID_STATE,
-                    "the mine is initializing, being prepared, resetting, or closed; checkpoint travel is unavailable",
+                    "The mine is closed right now. '/dawnmine status' says more.",
                     null, false);
         }
         MineRunData.CheckpointStation station = data.checkpointStation(stationId);
         if (station == null) {
             return new CheckpointOutcome(CheckpointResult.NOT_FOUND,
-                    "that checkpoint has not been generated in this shared run", null, false);
+                    "Nobody has found that checkpoint today. '/dawnmine checkpoints' lists the ones you can travel to.", null, false);
         }
         ServerLevel mine = mineLevel();
         if (mine == null) {
             return new CheckpointOutcome(CheckpointResult.FAILED,
-                    "the mine dimension is unavailable", station, false);
+                    "The mine is not available right now; ask staff to check it.", station, false);
         }
         boolean inside = player.level().dimension().equals(MINE_DIMENSION);
         if (!inside && !data.status().entryAllowed()) {
             return new CheckpointOutcome(CheckpointResult.INVALID_STATE,
-                    "the mine is not open for entry", station, false);
+                    "The mine is closed right now. '/dawnmine status' says more.", station, false);
         }
 
         BlockPos target = station.arrival();
@@ -741,7 +743,7 @@ public class MineManager {
         }
         if (target == null || !isArrivalSafe(mine, target)) {
             return new CheckpointOutcome(CheckpointResult.FAILED,
-                    "the checkpoint and entrance are unavailable; you were not moved", station, fallback);
+                    "That checkpoint and the hub are not safe right now, so you stay where you are.", station, fallback);
         }
         if (!inside) {
             data.setReturnPoint(player.getUUID(), new MineRunData.ReturnPoint(
@@ -754,29 +756,35 @@ public class MineManager {
         } catch (Exception exception) {
             if (!inside) data.clearReturnPoint(player.getUUID());
             return new CheckpointOutcome(CheckpointResult.FAILED,
-                    "the teleport failed; ask staff to check the mine", station, fallback);
+                    "The travel failed; ask staff to check the mine.", station, fallback);
         }
         String depth = "about " + station.depth() + " blocks below the hub";
-        String routeHint = checkpointRouteHint(station.id());
+        String routeHint = wayDown(target);
         String detail = fallback
-                ? "That station chunk is unavailable or unsafe, so you arrived at the mine entrance. "
-                        + "Use '/dawnmine leave' to bank/extract, or '/dawnmine checkpoints' to choose another station."
+                ? "That checkpoint is not safe right now, so you arrived in the hub. "
+                        + "'/dawnmine checkpoints' lists the others."
                 : "Arrived at " + station.label() + " (" + depth + "). " + routeHint
-                        + " The route gets riskier with depth; "
-                        + "use '/dawnmine leave' to bank/extract, or pick a deeper checkpoint to push farther.";
+                        + " '/dawnmine leave' takes you to the surface with everything you carry.";
         return new CheckpointOutcome(CheckpointResult.TRAVELED, detail, station, fallback);
     }
 
-    private String checkpointRouteHint(String stationId) {
-        CheckpointSites sites = plannedCheckpoints();
-        CheckpointSites.Site site = sites == null ? null : sites.byId(stationId);
-        if (site == null) return "The mine remains walkable from here.";
-        if (site.layer() + 1 >= CheckpointSites.LAYER_NAMES.length) {
-            String foreman = com.dwurdy.dawnmine.encounter.ForemanBoss.whereabouts(server);
-            return "This is the deepest layer." + (foreman.isEmpty() ? "" : " " + foreman);
+    /** Where to go next from a spot in the mine: the closest staircase down, or the boss on the
+     * deepest layer. Empty while the caves are still being planned. */
+    public String wayDown(BlockPos from) {
+        if (data.legacyTerrainRun() || data.seed() == 0) return "";
+        CaveStack stack = CaveTerrain.stackIfReady(data.seed(), shellRadiusChunks());
+        if (stack == null) return "";
+        int layer = stack.layerAt(from.getX(), from.getY(), from.getZ());
+        CaveStack.Waypoint top = stack.nearestWayDown(layer, from.getX(), from.getZ());
+        if (top == null) {
+            return ("This is the deepest layer. "
+                    + com.dwurdy.dawnmine.encounter.ForemanBoss.whereabouts(server)).trim();
         }
-        return "The way down to the " + CheckpointSites.LAYER_NAMES[site.layer() + 1]
-                + " is one of the staircases spread around this layer.";
+        int dx = top.x() - from.getX();
+        int dz = top.z() - from.getZ();
+        return "The nearest staircase down to the " + CheckpointSites.LAYER_NAMES[layer + 1] + " is "
+                + Math.round(Math.hypot(dx, dz)) + " blocks " + CheckpointSites.compass(dx, dz)
+                + ", near x " + top.x() + ", z " + top.z() + ".";
     }
 
     /** Every planned checkpoint pad a player stands on is opened for everyone (once a second). */
@@ -802,11 +810,14 @@ public class MineManager {
      * radius edited in the config mid-run never moves the stations away from their pads. */
     public CheckpointSites plannedCheckpoints() {
         if (data.legacyTerrainRun() || data.seed() == 0) return null;
+        return CaveTerrain.checkpointsIfReady(data.seed(), shellRadiusChunks());
+    }
+
+    private int shellRadiusChunks() {
         ServerLevel mine = mineLevel();
-        int shell = mine != null && mine.getChunkSource().getGenerator()
+        return mine != null && mine.getChunkSource().getGenerator()
                 instanceof com.dwurdy.dawnmine.generation.RunSeedNoiseLevelSource noise
                 ? noise.shellRadiusChunks() : DawnmineConfig.mineRegionRadiusChunks();
-        return CaveTerrain.checkpointsIfReady(data.seed(), shell);
     }
 
     /** Station ids whose registration failed this run, so the failure is logged once, not every second. */
@@ -835,7 +846,8 @@ public class MineManager {
                 site.id(), site.label(), arrival);
         finder.sendSystemMessage(Component.literal("Checkpoint found: " + site.label()
                 + ". The barrel is your private Dispatch, the lodestone takes you to the surface, and "
-                + "everyone can now travel here with '/dawnmine checkpoints'."));
+                + "everyone can now travel here with '/dawnmine checkpoints'. "
+                + wayDown(finder.blockPosition())));
         ServerLevel mine = mineLevel();
         if (mine != null) {
             for (ServerPlayer other : mine.players()) {
@@ -1043,6 +1055,12 @@ public class MineManager {
             }
         }
         return inside;
+    }
+
+    /** The occupants a reset has to move out. Somebody on the death screen cannot be teleported and need not
+     * be: they wake up at their spawn point. Waiting for them would keep the mine closed for everybody. */
+    public List<ServerPlayer> livingOccupants() {
+        return occupants().stream().filter(ServerPlayer::isAlive).toList();
     }
 
     /** True when the position lies inside any recorded mine-owned volume. */

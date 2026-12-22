@@ -159,9 +159,10 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
         }
     }
 
+    /** {@code hint} is the one sentence players read; an upgrade without one is only shown to staff. */
     public record Upgrade(String id, String tier, List<String> activities, ResourceLocation output,
                           ResourceLocation recipe, List<String> inputs, String solves,
-                          String doesNotSolve, String verification, List<String> evidence) {
+                          String doesNotSolve, String verification, List<String> evidence, String hint) {
         public static final Set<String> ACTIVITIES = Set.of("mining", "pve", "exploration");
 
         public Upgrade {
@@ -178,6 +179,7 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
                     || evidence == null || evidence.isEmpty() || evidence.size() > 12) {
                 throw new JsonParseException("invalid progression upgrade " + id);
             }
+            if (hint.length() > 160) throw new JsonParseException("overlong hint for upgrade " + id);
             activities = List.copyOf(activities);
             inputs = copyBoundedStrings(inputs, 256, "inputs");
             solves = solves.trim();
@@ -408,7 +410,8 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
         return new Upgrade(requiredString(json, "id"), requiredString(json, "tier"),
                 stringList(json, "activities"), output, recipe, stringList(json, "inputs"),
                 requiredString(json, "solves"), requiredString(json, "doesNotSolve"),
-                requiredString(json, "verification"), stringList(json, "evidence"));
+                requiredString(json, "verification"), stringList(json, "evidence"),
+                json.has("hint") ? requiredString(json, "hint") : "");
     }
 
     private static BlockedNode parseBlocked(JsonObject json) {

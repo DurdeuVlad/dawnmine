@@ -356,7 +356,7 @@ public final class MineDailyReset {
             data.markStatus(RunStatus.RESETTING);
         }
         evacuees += evacuateOccupants();
-        if (!manager.occupants().isEmpty()) {
+        if (!manager.livingOccupants().isEmpty()) {
             failReset(data, "evacuation blocked; occupants remain in the mine");
             return;
         }
@@ -729,7 +729,7 @@ public final class MineDailyReset {
      * entities are being cleared. */
     private int evacuateOccupants() {
         int moved = 0;
-        for (ServerPlayer player : manager.occupants()) {
+        for (ServerPlayer player : manager.livingOccupants()) {
             MineManager.LeaveResult result = manager.leave(player);
             if (result == MineManager.LeaveResult.LEFT) {
                 moved++;

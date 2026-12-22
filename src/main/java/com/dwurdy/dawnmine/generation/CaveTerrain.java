@@ -41,6 +41,9 @@ public final class CaveTerrain {
     private static final BlockState COBBLED_DEEPSLATE = Blocks.COBBLED_DEEPSLATE.defaultBlockState();
     private static final BlockState BLACKSTONE = Blocks.BLACKSTONE.defaultBlockState();
     private static final BlockState SMOOTH_BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
+    private static final BlockState[] LAMP_POST = {Blocks.SPRUCE_FENCE.defaultBlockState(),
+            Blocks.LANTERN.defaultBlockState()};
+    private static final BlockState[] LAMP_TORCH = {Blocks.TORCH.defaultBlockState()};
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     /** Least-recently-used cache; each value (including a failure) is shared by every waiter. */
     private static final java.util.LinkedHashMap<String, CompletableFuture<CaveStack>> CACHE =
@@ -56,7 +59,8 @@ public final class CaveTerrain {
     private record Marks(Landmarks plan, BlockState[] states, com.dwurdy.dawnmine.cave.EncounterSites sites,
                          com.dwurdy.dawnmine.cave.LootSites loot,
                          com.dwurdy.dawnmine.cave.CheckpointSites checkpoints, BlockState[] checkpointStates,
-                         com.dwurdy.dawnmine.cave.ForemanLair foreman) { }
+                         com.dwurdy.dawnmine.cave.ForemanLair foreman,
+                         com.dwurdy.dawnmine.cave.LampTrails lamps) { }
 
     private static final java.util.IdentityHashMap<CaveStack, CompletableFuture<Marks>> MARK_PLANS =
             new java.util.IdentityHashMap<>();
@@ -100,9 +104,11 @@ public final class CaveTerrain {
                             net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(),
                             checkpoints.palette().get(i), false).blockState();
                 }
+                com.dwurdy.dawnmine.cave.LootSites loot = com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed);
                 future.complete(new Marks(plan, states, com.dwurdy.dawnmine.cave.EncounterSites.plan(stack, plan, seed),
-                        com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed), checkpoints, checkpointStates,
-                        com.dwurdy.dawnmine.cave.ForemanLair.plan(stack, checkpoints)));
+                        loot, checkpoints, checkpointStates,
+                        com.dwurdy.dawnmine.cave.ForemanLair.plan(stack, checkpoints),
+                        com.dwurdy.dawnmine.cave.LampTrails.plan(stack, plan, loot, checkpoints)));
             } catch (Throwable t) {
                 LOGGER.error("[dawnmine] landmark planning failed for seed {}", seed, t);
                 future.completeExceptionally(t);
@@ -152,6 +158,15 @@ public final class CaveTerrain {
             ORES.clear();
         }
         lastMarks = null;
+    }
+
+    /** The run's caves, or null while they are still being planned. */
+    public static CaveStack stackIfReady(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> planned;
+        synchronized (CACHE) {
+            planned = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        return planned == null || !planned.isDone() || planned.isCompletedExceptionally() ? null : planned.join();
     }
 
     /** The boss's cavern, or null while the run is still being planned or when no cavern is wide enough. */
@@ -488,6 +503,13 @@ public final class CaveTerrain {
                         placeLootContainer(chunk, pos.set(x, loot.y(), z), loot);
                     }
                 }
+                com.dwurdy.dawnmine.cave.LampTrails.Lamp lamp = marks.lamps().lamps().get(CaveStack.key(x, z));
+                if (lamp != null) {
+                    BlockState[] blocks = lampBlocks(lamp);
+                    for (int i = 0; i < blocks.length; i++) {
+                        chunk.setBlockState(pos.set(x, lamp.floor() + 1 + i, z), blocks[i], false);
+                    }
+                }
                 // Checkpoint pads go last so no ore, landmark or loot write can break one.
                 int[] station = marks.checkpoints().columns().get(CaveStack.key(x, z));
                 if (station != null) {
@@ -574,6 +596,13 @@ public final class CaveTerrain {
                 }
             }
         }
+        com.dwurdy.dawnmine.cave.LampTrails.Lamp lamp = marks.lamps().lamps().get(CaveStack.key(x, z));
+        if (lamp != null) {
+            BlockState[] blocks = lampBlocks(lamp);
+            for (int i = 0; i < blocks.length; i++) {
+                states[lamp.floor() + 1 + i - minY] = blocks[i];
+            }
+        }
         if (stationYs != null) {
             for (int i = 0; i < stationYs.length; i += 2) {
                 if (stationYs[i] >= minY && stationYs[i] < minY + height) {
@@ -582,6 +611,11 @@ public final class CaveTerrain {
             }
         }
         return new NoiseColumn(minY, states);
+    }
+
+    /** The blocks of a trail lamp from the floor up. */
+    private static BlockState[] lampBlocks(com.dwurdy.dawnmine.cave.LampTrails.Lamp lamp) {
+        return lamp.onPost() ? LAMP_POST : LAMP_TORCH;
     }
 
     private static void open(BlockState[] states, int minY, int lo, int hi) {

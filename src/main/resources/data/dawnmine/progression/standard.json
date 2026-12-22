@@ -348,6 +348,7 @@
   "upgrades": [
     {
       "id": "iron_tool_gate",
+      "hint": "opens gold, redstone, diamonds and most of the deeper layers.",
       "tier": "upper",
       "activities": ["mining", "exploration"],
       "output": "minecraft:iron_pickaxe",
@@ -363,6 +364,7 @@
     },
     {
       "id": "steel_sidearm",
+      "hint": "lasts far longer than iron on the way down.",
       "tier": "middle",
       "activities": ["mining", "pve"],
       "output": "magistuarmory:steel_shortsword",
@@ -378,6 +380,7 @@
     },
     {
       "id": "steel_mining_kit",
+      "hint": "lasts through a long day in the Middle Descent.",
       "tier": "middle",
       "activities": ["mining"],
       "output": "overgeared:steel_pickaxe",
@@ -393,6 +396,7 @@
     },
     {
       "id": "steel_shield_wall",
+      "hint": "block with it while you back out of a dead end.",
       "tier": "middle",
       "activities": ["pve"],
       "output": "magistuarmory:steel_kiteshield",
@@ -407,6 +411,7 @@
     },
     {
       "id": "silver_option",
+      "hint": "a good spare weapon when iron is short.",
       "tier": "middle",
       "activities": ["mining", "pve"],
       "output": "magistuarmory:silver_shortsword",
@@ -423,6 +428,7 @@
     },
     {
       "id": "diamond_pickaxe_depth_key",
+      "hint": "the pickaxe Ancient Debris needs.",
       "tier": "chaos",
       "activities": ["mining", "exploration"],
       "output": "minecraft:diamond_pickaxe",
@@ -439,6 +445,7 @@
     },
     {
       "id": "diamond_shield_early",
+      "hint": "a shield that survives the Chaos Depths.",
       "tier": "chaos",
       "activities": ["mining", "pve", "exploration"],
       "output": "magistuarmory:diamond_kiteshield",
@@ -453,6 +460,7 @@
     },
     {
       "id": "diamond_sidearm",
+      "hint": "a blade that lasts through the deepest fights.",
       "tier": "chaos",
       "activities": ["mining", "pve", "exploration"],
       "output": "magistuarmory:diamond_shortsword",
@@ -468,6 +476,7 @@
     },
     {
       "id": "netherite_armor_prep",
+      "hint": "from Ancient Debris and gold, for the strongest gear in the Nether Layer.",
       "tier": "chaos",
       "activities": ["mining", "exploration"],
       "output": "minecraft:netherite_ingot",

@@ -10,7 +10,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 |---|---|
 | **Enter** | Players type `/dawnmine enter`, or right-click an overworld lodestone that staff linked with `/dawnmine teleporter bind x y z`, and arrive in a timbered mining camp facing the Mine Gate. |
 | **Explore** | Caverns, tunnels, rail mineshafts and foreman's offices, plus mineshafts and mod structures fitted into each run. All of it is generated before entry opens, so nothing loads in while you explore. |
-| **Descend** | Upper Galleries, Middle Descent, Chaos Depths and a netherrack layer at the bottom. Each layer connects to the next through a main descent, and every staircase foot is a checkpoint you can travel back to. |
+| **Descend** | Upper Galleries, Middle Descent, Chaos Depths and a netherrack layer at the bottom. Lamp trails lead from the Mine Gate to the staircases of the first layer, and `/dawnmine checkpoints` points to the nearest way down on every layer. Every staircase foot is a checkpoint you can travel back to. |
 | **Leave** | `/dawnmine leave` takes you back to the surface with everything you carry. At reset you are evacuated automatically, inventory included. |
 
 ## Deeper means richer, and deadlier
@@ -28,7 +28,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 - Everyone is moved to the surface **with their full inventory**, the old mine is cleared and exactly one new mine is built.
 - When the new mine is ready, everyone on the server is told.
 - After server downtime, Dawnmine catches up with exactly one reset instead of several.
-- Your **Foreman's Dispatch** is personal storage that survives every reset. Open it at the hub, at any checkpoint or at the surface depot.
+- Your **Foreman's Dispatch** is personal storage that survives every reset. Open it in the hub, at any checkpoint, or on the surface where the mine lets you out.
 
 ## A camp at the top, checkpoints on the way down
 
@@ -57,10 +57,10 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 | --- | --- | --- |
 | `/dawnmine enter` | anyone | Go into today's mine |
 | `/dawnmine leave` | anyone | Return to the surface with your inventory |
-| `/dawnmine dispatch` | anyone | Open your Foreman's Dispatch at the hub, a checkpoint or the surface depot |
-| `/dawnmine checkpoints` | anyone | List the checkpoints found today |
+| `/dawnmine dispatch` | anyone | Open your Foreman's Dispatch in the hub, at a checkpoint or at the surface exit |
+| `/dawnmine checkpoints` | anyone | Direction and distance to the nearest way down, and the checkpoints found today |
 | `/dawnmine checkpoint id` | anyone | Travel to a checkpoint someone has found |
-| `/dawnmine progression` | anyone | See what your finds can be turned into |
+| `/dawnmine progression` | anyone | See which ores each layer holds, the pickaxe they need and what is worth making |
 | `/dawnmine status` | anyone | Is the mine open, and where the Foreman is |
 | `/dawnmine setup guide` | op 2 | Step-by-step setup with the next command to run |
 | `/dawnmine teleporter bind x y z` | op 2 | Make an overworld lodestone the way in |

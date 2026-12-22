@@ -18,6 +18,11 @@ public final class EncounterSites {
 
     public static final int CELL = 28;
     public static final double CELL_CHANCE = 0.75;
+    /** The top layer is where newcomers start: patrols are rare at the gate and reach their full number far out. */
+    static final double GATE_CHANCE = 0.15;
+    static final double TOP_LAYER_CHANCE = 0.6;
+    static final int CALM_FROM = 80;
+    static final int CALM_TO = 400;
     /** No patrol site within this Manhattan distance of the hub. */
     public static final int HUB_CLEARANCE = 80;
     private static final String[] REGIONS = {"upper", "middle", "chaos", "nether"};
@@ -54,7 +59,7 @@ public final class EncounterSites {
                 for (int cx = Math.floorDiv(sheet.minX(), CELL); cx <= Math.floorDiv(sheet.maxX(), CELL); cx++) {
                     Rng rng = new Rng(seed ^ 0x7F4A7C159E3779B9L ^ (layer * 0x9E3779B97F4A7C15L)
                             ^ (cx * 0xC2B2AE3D27D4EB4FL) ^ (cz * 0x165667B19E3779F9L));
-                    if (rng.nextDouble() >= CELL_CHANCE) {
+                    if (rng.nextDouble() >= chance(layer, cx * CELL + CELL / 2, cz * CELL + CELL / 2)) {
                         continue;
                     }
                     for (int attempt = 0; attempt < 25; attempt++) {
@@ -79,6 +84,13 @@ public final class EncounterSites {
             }
         }
         return out;
+    }
+
+    /** Share of cells that hold a patrol at a spot of a layer. */
+    static double chance(int layer, int x, int z) {
+        if (layer > 0) return CELL_CHANCE;
+        double out = Math.clamp((Math.hypot(x, z) - CALM_FROM) / (CALM_TO - CALM_FROM), 0, 1);
+        return GATE_CHANCE + (TOP_LAYER_CHANCE - GATE_CHANCE) * out;
     }
 
     /** Site ids use only letters, digits, ':' and '-' as the run's claim list requires. */
