@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -1016,6 +1017,9 @@ public class MineManager {
         if (!fromMine) {
             player.closeContainer();
         }
+        // The player's next tick reads the block they last stood on, and after a change of dimension reads it
+        // there: the server would generate surface terrain above the mine, seconds of standstill, to answer that.
+        player.mainSupportingBlockPos = Optional.empty();
         player.teleportTo(destination, x, y, z, yaw, pitch);
         if (player.serverLevel() != destination) {
             throw new IllegalStateException("another server rule blocked travel");

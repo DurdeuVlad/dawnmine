@@ -68,8 +68,11 @@ public final class MineDailyReset {
     private static final int BASELINE_WINDOW = 24;
     private static final long CLEANUP_BUDGET_NANOS = 15_000_000L;
     /** The next columns are read from disk in the background. A server without any spare time never gets
-     * to finish that; after this many ticks on one column it is read directly. */
-    private static final int COLUMN_LOAD_PATIENCE_TICKS = 100;
+     * to finish that; after this long on one column it is read directly. Real time, not ticks: a server that
+     * is behind runs its ticks back to back, without a moment for chunk loading in between. */
+    private static final long COLUMN_LOAD_PATIENCE_NANOS = 30_000_000_000L;
+    /** The same for the place a player is moved to; shorter, because the mine is already locked. */
+    private static final long ARRIVAL_PATIENCE_NANOS = 10_000_000_000L;
     /** Asked for again every tick while a column is next; runs out two seconds after it is restored. */
     private static final TicketType<ChunkPos> RESET_TICKET = TicketType.create(
             "dawnmine_reset", java.util.Comparator.comparingLong(ChunkPos::toLong), 40);
@@ -99,8 +102,9 @@ public final class MineDailyReset {
     private final Map<Integer, CompletableFuture<NoiseColumn[]>> baselines = new HashMap<>();
     /** The column the cleanup waits for and since when. */
     private int waitingColumn = -1;
-    private long waitingSinceTick;
-    private long arrivalsAwaitedSinceTick = Long.MIN_VALUE;
+    private long waitingSinceNanos;
+    /** When the reset began to wait for arrivals to load; 0 while it does not wait. */
+    private long arrivalsAwaitedSinceNanos;
     private int settleTicks;
     private long retryNotBeforeTick = Long.MIN_VALUE;
     private List<BlockState> flatLayers;
@@ -294,7 +298,7 @@ public final class MineDailyReset {
         entitiesDiscarded = 0;
         columnsMissing = 0;
         evacuees = 0;
-        arrivalsAwaitedSinceTick = Long.MIN_VALUE;
+        arrivalsAwaitedSinceNanos = 0L;
     }
 
     private void ensureCleanupState(MineRunData data) {
@@ -568,10 +572,10 @@ public final class MineDailyReset {
         ChunkPos pos = new ChunkPos(resetColumns.get(cursor));
         if (cursor != waitingColumn) {
             waitingColumn = cursor;
-            waitingSinceTick = server.getTickCount();
+            waitingSinceNanos = System.nanoTime();
         }
         return mine.getChunkSource().getChunkNow(pos.x, pos.z) != null
-                || server.getTickCount() - waitingSinceTick > COLUMN_LOAD_PATIENCE_TICKS;
+                || System.nanoTime() - waitingSinceNanos > COLUMN_LOAD_PATIENCE_NANOS;
     }
 
     private ColumnState resolveColumnState(ServerLevel mine, int cursor) {
@@ -741,13 +745,13 @@ public final class MineDailyReset {
             loaded &= manager.arrivalLoaded(player);
         }
         if (loaded) {
-            arrivalsAwaitedSinceTick = Long.MIN_VALUE;
+            arrivalsAwaitedSinceNanos = 0L;
             return true;
         }
-        if (arrivalsAwaitedSinceTick == Long.MIN_VALUE) {
-            arrivalsAwaitedSinceTick = server.getTickCount();
+        if (arrivalsAwaitedSinceNanos == 0L) {
+            arrivalsAwaitedSinceNanos = System.nanoTime();
         }
-        return server.getTickCount() - arrivalsAwaitedSinceTick > COLUMN_LOAD_PATIENCE_TICKS;
+        return System.nanoTime() - arrivalsAwaitedSinceNanos > ARRIVAL_PATIENCE_NANOS;
     }
 
     /** Moves every player inside the mine to their safe surface position.
