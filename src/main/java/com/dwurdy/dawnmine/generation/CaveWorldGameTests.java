@@ -5,10 +5,15 @@ import com.dwurdy.dawnmine.cave.OreField;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.gametest.PreparedFixture;
 import com.dwurdy.dawnmine.run.MineManager;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,6 +31,8 @@ public final class CaveWorldGameTests {
     /** Structures may cover a few planned ore blocks, never more than this share. */
     private static final double MIN_ORE_SHARE = 0.9;
 
+    private static final int WALK_WIDTH = 3;
+    private static final int SAFE_DROP = 3;
     private static final int ROCK_SAMPLE_REACH = 900;
     private static final int ROCK_SAMPLE_STEP = 150;
     private static final int ROCK_SAMPLE_MIN_Y = -150;
@@ -85,7 +92,7 @@ public final class CaveWorldGameTests {
                 if (descent.fromLayer() != layer || descent.name().equals("dropper")) {
                     continue;
                 }
-                String problem = firstBlockedStep(mine, descent);
+                String problem = whereWalkEnds(mine, descent);
                 if (problem == null) {
                     open++;
                 } else {
@@ -97,20 +104,58 @@ public final class CaveWorldGameTests {
         }
     }
 
-    /** Null when a player can walk every step of the descent. */
-    private static String firstBlockedStep(ServerLevel mine, CaveStack.Descent descent) {
+    /** Null when a player can walk from the top to the bottom without breaking or placing a block. */
+    private static String whereWalkEnds(ServerLevel mine, CaveStack.Descent descent) {
+        Set<Long> near = new HashSet<>();
         for (int i = 0; i < descent.length(); i++) {
-            BlockPos floor = new BlockPos(descent.xs()[i], descent.floors()[i], descent.zs()[i]);
-            if (mine.getBlockState(floor).getCollisionShape(mine, floor).isEmpty()) {
-                return "has no floor at " + floor.toShortString();
-            }
-            for (BlockPos body : List.of(floor.above(), floor.above(2))) {
-                if (!mine.getBlockState(body).getCollisionShape(mine, body).isEmpty()) {
-                    return "is closed at " + body.toShortString() + " by " + mine.getBlockState(body);
+            for (int dx = -WALK_WIDTH; dx <= WALK_WIDTH; dx++) {
+                for (int dz = -WALK_WIDTH; dz <= WALK_WIDTH; dz++) {
+                    near.add(CaveStack.key(descent.xs()[i] + dx, descent.zs()[i] + dz));
                 }
             }
         }
+        BlockPos start = landing(mine, new BlockPos(descent.top().x(), descent.top().y(), descent.top().z()));
+        if (start == null) {
+            return "has nowhere to stand at the top " + descent.top();
+        }
+        Deque<BlockPos> open = new ArrayDeque<>(List.of(start));
+        Set<BlockPos> seen = new HashSet<>(open);
+        BlockPos deepest = start;
+        while (!open.isEmpty()) {
+            BlockPos at = open.poll();
+            deepest = at.getY() < deepest.getY() ? at : deepest;
+            if (Math.abs(at.getX() - descent.bottom().x()) <= 1 && Math.abs(at.getZ() - descent.bottom().z()) <= 1
+                    && Math.abs(at.getY() - descent.bottom().y()) <= 1) {
+                return null;
+            }
+            boolean canJump = isFree(mine, at.above(2));
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos next = at.relative(side);
+                if (!near.contains(CaveStack.key(next.getX(), next.getZ())) || !isFree(mine, next.above())) {
+                    continue;
+                }
+                BlockPos feet = isFree(mine, next) ? landing(mine, next)
+                        : canJump && isFree(mine, next.above(2)) ? next.above() : null;
+                if (feet != null && seen.add(feet)) {
+                    open.add(feet);
+                }
+            }
+        }
+        return "ends at " + deepest.toShortString() + ", the bottom is " + descent.bottom();
+    }
+
+    /** Where a player stepping into a free cell comes to stand without fall damage, or null. */
+    private static BlockPos landing(ServerLevel mine, BlockPos cell) {
+        for (int drop = 0; drop <= SAFE_DROP; drop++) {
+            if (!isFree(mine, cell.below(drop + 1))) {
+                return cell.below(drop);
+            }
+        }
         return null;
+    }
+
+    private static boolean isFree(ServerLevel mine, BlockPos pos) {
+        return mine.getBlockState(pos).getCollisionShape(mine, pos).isEmpty();
     }
 
     private static void checkMotherlodes(GameTestHelper helper) {
