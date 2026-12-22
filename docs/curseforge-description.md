@@ -34,7 +34,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 
 - **The hub** is a timbered mining camp. Players arrive facing the Mine Gate, with the Surface Lift back to the overworld, the Foreman's Dispatch booth and a Depth Board that shows all four layers.
 - **Checkpoints** sit at every staircase foot on the Middle Descent, Chaos Depths and Nether Layer: a lit timber pad with a Dispatch barrel and a lodestone home. The first player to step on one opens it for the whole server. `/dawnmine checkpoints` lists the ones found today, and `/dawnmine checkpoint <id>` takes you there.
-- **Structures in the mine.** Each run fits vanilla mineshafts onto open cave floors, and places structures from Valhelsia Structures and YUNG's Better Dungeons when those mods are installed. You can add structures of other mods, as long as they fit into one cave layer, about 30 blocks high. The list is the `structureSites` setting, and structure chests use the layer's own loot table.
+- **Structures in the mine.** Each run fits vanilla mineshafts onto open cave floors, and places structures from Valhelsia Structures and YUNG's Better Dungeons when those mods are installed. Tread softly in Valhelsia's deep spawner rooms: their sculk shrieker can call a warden. You can add structures of other mods, as long as they fit into one cave layer, about 30 blocks high. The list is the `structureSites` setting, and structure chests use the layer's own loot table.
 
 ## Fair play, enforced on the server
 
