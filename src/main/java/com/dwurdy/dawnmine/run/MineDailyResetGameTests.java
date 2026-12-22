@@ -553,9 +553,8 @@ public final class MineDailyResetGameTests {
             throw e;
         }
         // Poll until the bounded transaction finishes, then prove the whole
-        // cycle. The captured state is restored on the passing pass so the
-        // world is left exactly as found; a timeout leaves a consistent
-        // in-flight reset that the scheduler keeps driving.
+        // cycle. The new run stays: its record belongs to the rebuilt terrain. A
+        // timeout leaves a consistent in-flight reset that the scheduler keeps driving.
         helper.succeedWhen(() -> {
             helper.assertFalse(data.resetInProgress(),
                     "reset never finished; status=" + data.status()
@@ -572,11 +571,12 @@ public final class MineDailyResetGameTests {
                     "occupant was not evacuated from the resetting mine");
             helper.assertValueEqual(occupant.getInventory().countItem(Items.DIAMOND), 7,
                     "carried inventory changed during the reset");
-            // Owned terrain restored to the flat baseline; the chest and
+            // Owned terrain restored to the new run's rock; the chest and
             // its block entity are gone, as are the hostile and the drop.
-            helper.assertTrue(mine.getBlockState(insideMarker).isAir(),
+            helper.assertFalse(mine.getBlockState(insideMarker).is(Blocks.DIAMOND_BLOCK),
                     "foreign block inside owned volume survived the reset");
-            helper.assertTrue(mine.getBlockState(chestPos).isAir(),
+            helper.assertTrue(mine.getBlockEntity(chestPos) == null
+                            && !mine.getBlockState(chestPos).is(Blocks.CHEST),
                     "block entity inside owned volume survived the reset");
             helper.assertTrue(zombie.isRemoved(), "mine-owned hostile survived the reset");
             helper.assertTrue(drop.isRemoved(), "loose drop survived the reset");
@@ -585,7 +585,6 @@ public final class MineDailyResetGameTests {
                     "cleanup touched a block outside the recorded owned volumes");
             helper.assertTrue(overworld.getBlockState(overworldMarker).is(Blocks.EMERALD_BLOCK),
                     "cleanup touched the overworld");
-            prior.restore(data);
         });
     }
 

@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
@@ -66,6 +67,12 @@ public final class MineDailyReset {
     /** Chunk columns whose new terrain is computed ahead of the cursor, on the background threads. */
     private static final int BASELINE_WINDOW = 24;
     private static final long CLEANUP_BUDGET_NANOS = 15_000_000L;
+    /** The next columns are read from disk in the background. A server without any spare time never gets
+     * to finish that; after this many ticks on one column it is read directly. */
+    private static final int COLUMN_LOAD_PATIENCE_TICKS = 100;
+    /** Asked for again every tick while a column is next; runs out two seconds after it is restored. */
+    private static final TicketType<ChunkPos> RESET_TICKET = TicketType.create(
+            "dawnmine_reset", java.util.Comparator.comparingLong(ChunkPos::toLong), 40);
     /** Ticks spent discarding late-loading entity sections before finalize. */
     private static final int SETTLE_TICKS = 15;
     /** Automatic cleanup/finalize retries before the reset halts for staff. */
@@ -90,6 +97,9 @@ public final class MineDailyReset {
     private final TreeMap<Integer, CompletableFuture<Optional<CompoundTag>>> probes = new TreeMap<>();
     /** The new terrain of the next columns, by column index: 256 block columns, x first. */
     private final Map<Integer, CompletableFuture<NoiseColumn[]>> baselines = new HashMap<>();
+    /** The column the cleanup waits for and since when. */
+    private int waitingColumn = -1;
+    private long waitingSinceTick;
     private int settleTicks;
     private long retryNotBeforeTick = Long.MIN_VALUE;
     private List<BlockState> flatLayers;
@@ -269,6 +279,7 @@ public final class MineDailyReset {
         probesIssued = 0;
         probes.clear();
         baselines.clear();
+        waitingColumn = -1;
         settleTicks = 0;
         retryNotBeforeTick = Long.MIN_VALUE;
         flatLayers = null;
@@ -362,6 +373,7 @@ public final class MineDailyReset {
         long deadline = System.nanoTime() + CLEANUP_BUDGET_NANOS;
         int restores = 0;
         int cursor = data.resetCursor();
+        requestColumns(mine, cursor);
         while (cursor < resetColumns.size() && restores < RESTORES_PER_TICK
                 && System.nanoTime() < deadline) {
             issueProbes(mine, cursor);
@@ -371,9 +383,10 @@ public final class MineDailyReset {
             }
             if (state == ColumnState.EXISTS) {
                 CompletableFuture<NoiseColumn[]> baseline = baselines.get(cursor);
-                if (noiseGenerator != null && (baseline == null || !baseline.isDone())) {
+                if (noiseGenerator != null && (baseline == null || !baseline.isDone())
+                        || !columnLoaded(mine, cursor)) {
                     probes.put(cursor, CompletableFuture.completedFuture(Optional.of(new CompoundTag())));
-                    break; // its new terrain is still being computed in the background
+                    break; // it is still being read, or its new terrain computed, in the background
                 }
                 baselines.remove(cursor);
                 try {
@@ -527,6 +540,28 @@ public final class MineDailyReset {
                 probes.put(index, mine.getChunkSource().chunkMap.read(new ChunkPos(cx, cz)));
             }
         }
+    }
+
+    /** Loads the next columns that exist on disk, so that the server does not wait for each one. */
+    private void requestColumns(ServerLevel mine, int fromCursor) {
+        for (int index = fromCursor; index < Math.min(resetColumns.size(), fromCursor + BASELINE_WINDOW); index++) {
+            CompletableFuture<Optional<CompoundTag>> probe = probes.get(index);
+            if (probe != null && probe.isDone()
+                    && (probe.isCompletedExceptionally() || probe.join().isPresent())) {
+                ChunkPos pos = new ChunkPos(resetColumns.get(index));
+                mine.getChunkSource().addRegionTicket(RESET_TICKET, pos, 0, pos);
+            }
+        }
+    }
+
+    private boolean columnLoaded(ServerLevel mine, int cursor) {
+        ChunkPos pos = new ChunkPos(resetColumns.get(cursor));
+        if (cursor != waitingColumn) {
+            waitingColumn = cursor;
+            waitingSinceTick = server.getTickCount();
+        }
+        return mine.getChunkSource().getChunkNow(pos.x, pos.z) != null
+                || server.getTickCount() - waitingSinceTick > COLUMN_LOAD_PATIENCE_TICKS;
     }
 
     private ColumnState resolveColumnState(ServerLevel mine, int cursor) {
