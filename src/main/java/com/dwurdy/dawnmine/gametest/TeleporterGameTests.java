@@ -294,6 +294,7 @@ public final class TeleporterGameTests {
         ServerLevel mine = mineLevel(helper);
         BlockPos console = new BlockPos(HubLayout.DISPATCH_CONSOLE.x(),
                 HubLayout.DISPATCH_CONSOLE.y(), HubLayout.DISPATCH_CONSOLE.z());
+        mine.getChunk(console); // a real player only clicks a console in a loaded chunk
         ServerPlayer alice = MockServerPlayers.inLevel(helper, server.overworld());
         ServerPlayer bob = MockServerPlayers.inLevel(helper, server.overworld());
         for (ServerPlayer player : new ServerPlayer[] {alice, bob}) {

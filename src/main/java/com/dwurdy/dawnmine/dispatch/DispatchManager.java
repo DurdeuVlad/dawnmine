@@ -46,7 +46,7 @@ public final class DispatchManager {
             return false;
         }
         if (!isAuthorizedAtStation(player)) {
-            player.sendSystemMessage(Component.literal("Use Foreman's Dispatch at a generated checkpoint or the surface depot."));
+            player.sendSystemMessage(Component.literal(whereToOpen()));
             return false;
         }
         UUID owner = player.getUUID();
@@ -89,6 +89,13 @@ public final class DispatchManager {
     public boolean isAuthorizedAtStation(ServerPlayer player) {
         MineRunData run = MineManager.get(server).data();
         return run.status() == RunStatus.READY && isAtStation(player);
+    }
+
+    /** Tells a player who is somewhere else where the storage can be opened. */
+    private String whereToOpen() {
+        BlockPos exit = MineManager.get(server).data().surfaceExit();
+        return "Your Dispatch opens in the mine's hub, at any checkpoint you stand on"
+                + (exit == null ? "." : ", or on the surface at " + exit.getX() + " " + exit.getY() + " " + exit.getZ() + ".");
     }
 
     /** Physical station check only: the player must stand inside a current

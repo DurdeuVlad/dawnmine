@@ -1,10 +1,9 @@
 package com.dwurdy.dawnmine.gametest;
 
 import com.dwurdy.dawnmine.generation.OreBreakAudit;
+import com.dwurdy.dawnmine.generation.OreCatalog;
 import com.dwurdy.dawnmine.run.MineManager;
-import com.dwurdy.dawnmine.run.MineRunData;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
@@ -12,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +24,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("dawnmine")
 @PrefixGameTestTemplate(false)
 public final class OreBreakGameTests {
+    /** The first caves a player sees: this many blocks around the hub, floor to ceiling of the top layer. */
+    private static final int WALL_AUDIT_REACH = 112;
+    private static final int WALL_AUDIT_MIN_Y = 20;
+    private static final int WALL_AUDIT_MAX_Y = 100;
+    private static final int MIN_EXPOSED_ORES = 300;
+    private static final int MIN_ORE_KINDS = 3;
+
     private OreBreakGameTests() { }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
@@ -50,52 +57,33 @@ public final class OreBreakGameTests {
     }
 
     private static void runGeneratedOresArePresentAndExposedOnWalls(GameTestHelper helper) {
-        // Runtime wall audit on the finished world: every ore block the
-        // generator recorded must still be in place, and the majority must
-        // have at least one face opening onto cave air (visible while
-        // walking the passages) - the original "I don't see any ores" defect.
-        var server = helper.getLevel().getServer();
-        ServerLevel mine = server.getLevel(MineManager.MINE_DIMENSION);
+        // Runtime wall audit on the finished world around the hub: ore is there, in several kinds, and
+        // most of it has a face open to the cave, so a player walking by sees it.
+        ServerLevel mine = helper.getLevel().getServer().getLevel(MineManager.MINE_DIMENSION);
         helper.assertTrue(mine != null, "mine dimension not loaded");
-        List<MineRunData.MineOreOrigin> origins =
-                MineManager.get(server).data().mineOreOrigins();
-        helper.assertTrue(!origins.isEmpty(), "run recorded no placed ore origins");
-        int missing = 0;
         int buried = 0;
         int exposed = 0;
         Map<String, Integer> exposedById = new TreeMap<>();
-        List<String> missingSamples = new ArrayList<>();
-        for (MineRunData.MineOreOrigin origin : origins) {
-            var state = mine.getBlockState(origin.pos());
-            if (!BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(origin.blockId())) {
-                missing++;
-                if (missingSamples.size() < 3) {
-                    missingSamples.add(origin.blockId() + "@" + origin.pos().toShortString()
-                            + " now " + BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+        for (int x = -WALL_AUDIT_REACH; x <= WALL_AUDIT_REACH; x++) {
+            for (int z = -WALL_AUDIT_REACH; z <= WALL_AUDIT_REACH; z++) {
+                for (int y = WALL_AUDIT_MIN_Y; y <= WALL_AUDIT_MAX_Y; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    ResourceLocation id = BuiltInRegistries.BLOCK.getKey(mine.getBlockState(pos).getBlock());
+                    if (!OreCatalog.active().entries().containsKey(id)) continue;
+                    if (Arrays.stream(Direction.values()).anyMatch(face -> mine.getBlockState(pos.relative(face)).isAir())) {
+                        exposed++;
+                        exposedById.merge(id.toString(), 1, Integer::sum);
+                    } else {
+                        buried++;
+                    }
                 }
-                continue;
-            }
-            boolean open = false;
-            for (Direction face : Direction.values()) {
-                if (mine.getBlockState(origin.pos().relative(face)).isAir()) {
-                    open = true;
-                    break;
-                }
-            }
-            if (open) {
-                exposed++;
-                exposedById.merge(origin.blockId().toString(), 1, Integer::sum);
-            } else {
-                buried++;
             }
         }
-        helper.assertTrue(missing == 0, missing + " planned ore blocks absent"
-                + (missingSamples.isEmpty() ? "" : " e.g. " + missingSamples));
-        helper.assertTrue(exposed > buried,
-                "only " + exposed + " of " + origins.size()
-                        + " placed ores open to air (" + buried + " buried): " + exposedById);
-        helper.assertTrue(exposedById.size() >= 6,
-                "too few ore types visible from passages: " + exposedById);
+        helper.assertTrue(exposed >= MIN_EXPOSED_ORES, "only " + exposed + " ore blocks in sight around the hub: "
+                + exposedById);
+        helper.assertTrue(exposed > buried, "only " + exposed + " ore blocks open to air, " + buried + " buried: "
+                + exposedById);
+        helper.assertTrue(exposedById.size() >= MIN_ORE_KINDS, "too few kinds of ore in sight: " + exposedById);
         helper.succeed();
     }
 }

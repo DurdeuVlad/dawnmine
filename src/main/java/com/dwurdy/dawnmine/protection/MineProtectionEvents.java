@@ -98,7 +98,7 @@ public final class MineProtectionEvents {
         if (!allowed) {
             event.setCanceled(true);
             sendDenial(player, Action.BLOCK_BREAK,
-                    "Only generated mine ores can be mined here.");
+                    "Only ores can be mined here.");
         }
     }
 

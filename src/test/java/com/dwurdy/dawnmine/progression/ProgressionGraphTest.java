@@ -134,6 +134,15 @@ class ProgressionGraphTest {
         }
     }
 
+    /** Players read the hint in chat: one short sentence, no item ids and no notes for developers. */
+    @Test
+    void everyUpgradeHasAHintWrittenForPlayers() throws Exception {
+        for (ProgressionGraph.Upgrade upgrade : bundledGraph().upgrades()) {
+            assertTrue(upgrade.hint().matches("[A-Za-z, ]{10,90}\\."),
+                    upgrade.id() + " has no plain hint: '" + upgrade.hint() + "'");
+        }
+    }
+
     @Test
     void miningSourcesResolveToOreCatalogBlocksWhoseDropsContainTheMaterial() throws Exception {
         Map<ResourceLocation, Set<ResourceLocation>> oreDrops = bundledOreDrops();

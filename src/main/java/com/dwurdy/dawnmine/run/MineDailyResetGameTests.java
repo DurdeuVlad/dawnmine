@@ -588,6 +588,25 @@ public final class MineDailyResetGameTests {
         });
     }
 
+    /** A player on the death screen stays in the mine's player list; the daily reset must not wait for them. */
+    @GameTest(template = "empty", batch = "m7_reset_login_evac", timeoutTicks = 1200)
+    public static void aDeadPlayerDoesNotHoldUpTheReset(GameTestHelper helper) {
+        MineManager manager = MineManager.get(helper.getLevel().getServer());
+        ServerLevel mine = manager.mineLevel();
+        helper.assertTrue(mine != null, "mine dimension not loaded");
+        ServerPlayer player = MockServerPlayers.inLevel(helper, helper.getLevel().getServer().overworld());
+        try {
+            player.teleportTo(mine, HubLayout.INTERIOR_HALF - 1.5, HubLayout.FEET_Y, 0.5, 0.0F, 0.0F);
+            helper.assertTrue(manager.livingOccupants().contains(player), "a living occupant is not moved out");
+            player.setHealth(0);
+            helper.assertTrue(manager.occupants().contains(player), "the dead player already left the mine");
+            helper.assertFalse(manager.livingOccupants().contains(player), "the reset waits for a dead player");
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** A player who logged out inside the mine and returns while a reset
      * transaction is in flight — or whose saved position the restored flat
      * baseline entombed — must be evacuated with their inventory. Online

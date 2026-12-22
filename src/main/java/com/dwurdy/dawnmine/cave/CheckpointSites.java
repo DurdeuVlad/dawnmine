@@ -182,7 +182,7 @@ public final class CheckpointSites {
     }
 
     /** Eight-point compass direction of a position seen from the hub (north is -z). */
-    static String compass(int x, int z) {
+    public static String compass(int x, int z) {
         double deg = Math.toDegrees(Math.atan2(-z, x)); // 0 = east, 90 = north
         int octant = (int) Math.floorMod(Math.round(deg / 45.0), 8);
         return switch (octant) {
