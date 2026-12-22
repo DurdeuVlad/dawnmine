@@ -174,7 +174,7 @@ public final class DawnmineCommand {
 
     /** Operators, and the host of a single-player world even without cheats: nobody else could open
      * the mine there, and setup and recovery give the player nothing. */
-    private static boolean mayRunSetup(CommandSourceStack src) {
+    public static boolean mayRunSetup(CommandSourceStack src) {
         return src.hasPermission(ADMIN_LEVEL) || src.getEntity() instanceof ServerPlayer player
                 && src.getServer().isSingleplayerOwner(player.getGameProfile());
     }
@@ -772,7 +772,10 @@ public final class DawnmineCommand {
         reportSteps(src, "=== Dawnmine setup ===", steps);
         boolean ok = steps.stream().allMatch(MineManager.Step::ok);
         if (ok) {
-            MineMessages.tell(src, "Setup finished. Verify with '/dawnmine setup validate' or '/dawnmine status'.");
+            MineMessages.tell(src, manager.preparationComplete()
+                    ? "The mine is ready. '/dawnmine enter' takes you there."
+                    : "Setup finished. The mine is now built in the background, which takes several minutes; "
+                            + "you can keep playing. Everyone is told when it opens, and '/dawnmine status' shows the progress.");
             if (!manager.occupants().isEmpty()) {
                 MineMessages.notifyMineOccupants(src.getServer(),
                         "The Dawnmine was refreshed by staff. Use '/dawnmine leave' if you need to exit.");

@@ -192,19 +192,33 @@ public class Dawnmine {
 
     private static final String HINT_TAG = "dawnmineHinted";
 
-    /** One line, once per player: nothing in the world itself says that there is a mine to go to. */
+    private static final String SETUP_HINT_TAG = "dawnmineSetupHinted";
+
+    /** One line, once per player: nothing in the world itself says that there is a mine to go to, or
+     * that somebody has to create it first. */
     private static void hintOnce(ServerPlayer player) {
         if (!DawnmineConfig.joinHint()) return;
         MineManager manager = MineManager.get(player.getServer());
+        com.dwurdy.dawnmine.run.RunStatus status = manager.data().status();
+        if (status == com.dwurdy.dawnmine.run.RunStatus.UNINITIALIZED) {
+            if (com.dwurdy.dawnmine.command.DawnmineCommand.mayRunSetup(player.createCommandSourceStack())) {
+                tellOnce(player, SETUP_HINT_TAG, "Dawnmine is installed, but this world has no mine yet. "
+                        + "'/dawnmine setup initialize' creates it.");
+            }
+        } else if (status == com.dwurdy.dawnmine.run.RunStatus.READY && !manager.data().resetInProgress()
+                && manager.preparationComplete()) {
+            tellOnce(player, HINT_TAG, "This world has a Dawnmine: one mine shared by everyone, new every day. "
+                    + "'/dawnmine enter' takes you there, '/dawnmine help' explains it.");
+        }
+    }
+
+    private static void tellOnce(ServerPlayer player, String tag, String text) {
         net.minecraft.nbt.CompoundTag kept = player.getPersistentData()
                 .getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
-        if (kept.getBoolean(HINT_TAG) || manager.data().status() != com.dwurdy.dawnmine.run.RunStatus.READY
-                || manager.data().resetInProgress() || !manager.preparationComplete()) return;
-        kept.putBoolean(HINT_TAG, true);
+        if (kept.getBoolean(tag)) return;
+        kept.putBoolean(tag, true);
         player.getPersistentData().put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG, kept);
-        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                "This world has a Dawnmine: one mine shared by everyone, new every day. "
-                        + "'/dawnmine enter' takes you there, '/dawnmine help' explains it."));
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(text));
     }
 
     private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

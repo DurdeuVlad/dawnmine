@@ -78,7 +78,6 @@ public final class MineGenerator {
     private static final int LOOKAHEAD_TICKS = 20;
     /** Chunk radius silently pregenerated ahead of each mine occupant. */
     private static final int LOOKAHEAD_RADIUS = 10;
-    private static final double ENCOUNTER_APPROACH_DISTANCE_SQ = 56.0 * 56.0;
     /** The run whose caves are known to be planned; empty until then. */
     private String cavesPlannedRunId = "";
     /** True while no run is being prepared and every chunk request has been let go. */
@@ -107,7 +106,6 @@ public final class MineGenerator {
     private long lastEncounterScan = Long.MIN_VALUE;
     private Map<String, TopoEdge> edgesBySegmentId = Map.of();
     private Set<String> jackpotNodeIds = null;
-    private Map<Long, List<TopoNode>> nodesByChunk = Map.of();
     private List<OwnedVolume> ownedVolumes = List.of();
     /** Outstanding chunk futures, keyed by packed chunk coordinate. */
     private final Map<Long, CompletableFuture<?>> chunkRequests = new LinkedHashMap<>();
@@ -295,14 +293,11 @@ public final class MineGenerator {
                 loadedTopologyFingerprint = planned.fingerprint();
                 activePlan = null;
                 edgesBySegmentId = indexEdges(planned);
-                nodesByChunk = indexNodes(planned);
                 ownedVolumes = List.copyOf(data.ownedVolumes());
                 pinnedOres = OreCatalog.active();
                 pinnedMotifs = MotifCatalog.active();
                 pinnedLandmarks = LandmarkCatalog.definitions();
-                placedLandmarkNodeIds = Set.copyOf(
-                        PassageNetwork.of(planned, ARRIVAL, pinnedLandmarks).landmarks()
-                                .placements().keySet());
+                placedLandmarkNodeIds = Set.of(); // the cave layers place their own landmarks
                 expectedSegments = PreparationPlan.expectedSegments(
                         planned, placedLandmarkNodeIds);
                 releaseChunkRequests();
@@ -417,14 +412,11 @@ public final class MineGenerator {
             loadedRunId = data.runId();
             loadedTopologyFingerprint = planned.fingerprint();
             edgesBySegmentId = indexEdges(planned);
-            nodesByChunk = indexNodes(planned);
             ownedVolumes = List.copyOf(data.ownedVolumes());
             pinnedOres = OreCatalog.active();
             pinnedMotifs = MotifCatalog.active();
             pinnedLandmarks = LandmarkCatalog.definitions();
-            placedLandmarkNodeIds = Set.copyOf(
-                    PassageNetwork.of(planned, ARRIVAL, pinnedLandmarks).landmarks()
-                            .placements().keySet());
+            placedLandmarkNodeIds = Set.of(); // the cave layers place their own landmarks
             expectedSegments = PreparationPlan.expectedSegments(
                     planned, placedLandmarkNodeIds);
             resetRegionPregen(data);
@@ -896,163 +888,6 @@ public final class MineGenerator {
             server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
                     "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there."),
                     false);
-        }
-    }
-
-    /** Closes every standable pocket the carve left unreachable from the
-     * arrival point without placing a block, in up to 25 passes (sealing
-     * one round can expose new floor support that unlocks more cells to
-     * re-check - real but diminishing gains past the first pass; the
-     * worst case measured empirically across five fuzzed seeds converged
-     * by pass 19, so 25 leaves real margin). Runs once, here, after every
-     * segment (node, edge, hub, landmarks, dress, motifs) is already
-     * placed in the real world - this is deliberate: an earlier attempt
-     * ran inside a single segment's own local plan, before doorways from
-     * neighboring edges existed yet, and mistook legitimate not-yet-carved
-     * connections for traps. Reuses {@link MineTraversal}'s own walk model
-     * and {@link UnreachablePocketSealer}'s own batch-safe algorithm
-     * unchanged (via a read-through adapter over the real level) rather
-     * than a second, divergent implementation.
-     *
-     * <p>Scans every node's own box, a windowed scan along every edge's
-     * own passage centerline ({@link SegmentGeometry#edgeSealWindows}),
-     * AND the hub's own fixed footprint.
-     * A node-only scan was the original design: it empirically converges
-     * (stops finding anything new to seal) while still leaving hundreds
-     * of real trapped cells per seed sitting inside corridor segments and
-     * the hub, because an edge is not a topology node and the hub is not
-     * a topology node OR edge - neither was ever scanned. Adding both
-     * closed every fuzzed seed to exactly zero residual trapped cells. */
-    private int sealUnreachablePockets(ServerLevel mine, TopologyPlan topology) {
-        RealWorldBlocks world = new RealWorldBlocks(mine);
-        PassageNetwork network = PassageNetwork.of(topology, ARRIVAL);
-        int totalSealed = 0;
-        for (int pass = 0; pass < 25; pass++) {
-            Set<TopoPos> reachable = MineTraversal.reachableFrom(ARRIVAL, world, 5_000_000);
-            Set<TopoPos> toSeal = new HashSet<>();
-            for (TopoNode node : topology.nodes()) {
-                TopoPos center = network.center(node.id());
-                if (center == null) {
-                    center = node.pos();
-                }
-                int hw = SegmentGeometry.roomCarveHalfWidth(node.kind());
-                int hh = SegmentGeometry.roomCarveHalfHeight(node.kind());
-                TopoPos min = center.offset(-hw, -hh, -hw);
-                TopoPos max = center.offset(hw, hh, hw);
-                toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable, min, max));
-            }
-            for (TopoEdge topoEdge : topology.edges()) {
-                List<TopoPos> path = SegmentGeometry.passageCenterline(topology, topoEdge);
-                for (TopoPos[] window : SegmentGeometry.edgeSealWindows(path)) {
-                    toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable,
-                            window[0], window[1]));
-                }
-            }
-            // The hub is a fixed, authored structure, not a topology node or
-            // edge, so neither scan above ever covers it - confirmed
-            // empirically: running node+edge scanning to full convergence
-            // still left every residual trapped cell sitting inside the
-            // hub's own footprint (the scan keeps a 10-block margin around
-            // SAFE_MIN/SAFE_MAX).
-            toSeal.addAll(UnreachablePocketSealer.findUnreachableIn(world, reachable,
-                    HubLayout.SAFE_MIN.offset(-10, -2, -10), HubLayout.SAFE_MAX.offset(10, 2, 10)));
-            if (toSeal.isEmpty()) {
-                break;
-            }
-            for (TopoPos pos : toSeal) {
-                BlockPos real = new BlockPos(pos.x(), pos.y(), pos.z());
-                SegmentGeometry.BlockOperation op =
-                        new SegmentGeometry.BlockOperation(pos, SegmentGeometry.BlockKind.WALL_SKIN);
-                mine.setBlock(real, blockFor(op, real, pos.y()), Block.UPDATE_CLIENTS);
-                world.markSealed(pos);
-            }
-            totalSealed += toSeal.size();
-        }
-        return totalSealed;
-    }
-
-    /** Read-through view of a real level's blocks as the {@code
-     * BlockKind}-keyed map {@link MineTraversal} and {@link
-     * UnreachablePocketSealer} already operate on, so the exact same,
-     * already-verified algorithm runs against real blocks with no second,
-     * divergent implementation. Caches reads (and seal writes) per pass;
-     * only {@code get} is used by either algorithm. */
-    private static final class RealWorldBlocks extends java.util.AbstractMap<TopoPos, SegmentGeometry.BlockKind> {
-        private final ServerLevel mine;
-        private final Map<TopoPos, SegmentGeometry.BlockKind> cache = new HashMap<>();
-
-        RealWorldBlocks(ServerLevel mine) {
-            this.mine = mine;
-        }
-
-        void markSealed(TopoPos pos) {
-            cache.put(pos, SegmentGeometry.BlockKind.WALL_SKIN);
-        }
-
-        @Override
-        public SegmentGeometry.BlockKind get(Object keyObj) {
-            if (!(keyObj instanceof TopoPos pos)) {
-                return null;
-            }
-            return cache.computeIfAbsent(pos, p -> {
-                BlockPos real = new BlockPos(p.x(), p.y(), p.z());
-                // Generation releases each chunk's ticket as its window
-                // moves past it (see requestUpcomingChunks), so by the time
-                // this runs - after the whole run is placed - most of the
-                // mine's chunks may no longer be resident. Treating an
-                // unloaded chunk as solid would falsely wall off exactly
-                // the thing this pass exists to fix. The chunk is already
-                // fully generated at this point, so forcing it back into
-                // memory is a resident-cache/disk read, never a
-                // regeneration.
-                mine.getChunk(real.getX() >> 4, real.getZ() >> 4);
-                BlockState state = mine.getBlockState(real);
-                if (state.is(Blocks.RAIL)) {
-                    return SegmentGeometry.BlockKind.RAIL;
-                }
-                return state.isAir() ? SegmentGeometry.BlockKind.OPEN : null;
-            });
-        }
-
-        @Override
-        public Set<Entry<TopoPos, SegmentGeometry.BlockKind>> entrySet() {
-            throw new UnsupportedOperationException(
-                    "RealWorldBlocks is a read-through view over live chunks; only get() is supported");
-        }
-    }
-
-    /** Encounter sites only spawn when a player actually approaches their
-     * room; whole-run preparation must not populate the mine in advance. */
-    private void spawnApproachingEncounters(MineRunData data, ServerLevel mine) {
-        if (mine == null || topology == null) {
-            return;
-        }
-        Set<String> completed = new HashSet<>(data.completedGenerationSegments());
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.serverLevel() != mine) {
-                continue;
-            }
-            int chunkX = player.blockPosition().getX() >> 4;
-            int chunkZ = player.blockPosition().getZ() >> 4;
-            for (int dz = -4; dz <= 4; dz++) {
-                for (int dx = -4; dx <= 4; dx++) {
-                    List<TopoNode> candidates = nodesByChunk.get(chunkKey(chunkX + dx, chunkZ + dz));
-                    if (candidates == null) {
-                        continue;
-                    }
-                    for (TopoNode node : candidates) {
-                        if (!completed.contains("node:" + node.id())
-                                || data.hasClaimedEncounterSite("node:" + node.id())) {
-                            continue;
-                        }
-                        if (player.distanceToSqr(node.pos().x() + 0.5, node.pos().y(),
-                                node.pos().z() + 0.5) > ENCOUNTER_APPROACH_DISTANCE_SQ) {
-                            continue;
-                        }
-                        MineEncounterManager.onNodeGenerated(server, physicalNode(node));
-                    }
-                }
-            }
         }
     }
 
@@ -1609,23 +1444,6 @@ public final class MineGenerator {
         return Map.copyOf(indexed);
     }
 
-    private Map<Long, List<TopoNode>> indexNodes(TopologyPlan plan) {
-        Map<Long, List<TopoNode>> indexed = new HashMap<>();
-        for (TopoNode node : plan.nodes()) {
-            TopoPos center = PassageNetwork.of(plan, ARRIVAL).center(node.id());
-            node = new TopoNode(node.id(), node.kind(), node.region(), center,
-                    node.features(), node.label());
-            int chunkX = node.pos().x() >> 4;
-            int chunkZ = node.pos().z() >> 4;
-            indexed.computeIfAbsent(chunkKey(chunkX, chunkZ), ignored -> new ArrayList<>()).add(node);
-        }
-        Map<Long, List<TopoNode>> frozen = new HashMap<>();
-        for (Map.Entry<Long, List<TopoNode>> entry : indexed.entrySet()) {
-            frozen.put(entry.getKey(), List.copyOf(entry.getValue()));
-        }
-        return Map.copyOf(frozen);
-    }
-
     private TopoNode physicalNode(TopoNode node) {
         TopoPos center = PassageNetwork.of(topology, ARRIVAL, pinnedLandmarks).center(node.id());
         return new TopoNode(node.id(), node.kind(), node.region(),
@@ -1633,7 +1451,4 @@ public final class MineGenerator {
                 node.features(), node.label());
     }
 
-    private static long chunkKey(int x, int z) {
-        return ((long) x << 32) ^ (z & 0xFFFF_FFFFL);
-    }
 }
