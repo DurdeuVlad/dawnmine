@@ -851,8 +851,7 @@ public final class MineDailyReset {
         List<Integer> warnings = DawnmineConfig.resetWarningMinutes();
         lines.add("Warnings: " + (warnings.isEmpty() ? "disabled"
                 : warnings + " minute(s) before, mine occupants only"));
-        lines.add("Last completed reset: " + (data.lastResetDue().isEmpty()
-                ? "(none recorded)" : data.lastResetDue()));
+        lines.add("Last finished reset: " + data.lastResetFinished(DawnmineConfig.resetZoneId()));
         lines.add("Transaction: " + (data.resetInProgress()
                 ? data.resetPhase() + " '" + data.resetDue() + "' - " + data.resetCursor()
                         + (columnsBuilt ? "/" + resetColumns.size() : "") + " columns, "

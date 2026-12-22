@@ -591,9 +591,7 @@ public class MineManager {
                         + data.activeGenerationSegment() + " at operation " + data.activeGenerationCursor())));
         checks.add(Check.pass("reset scheduling",
                 "daily reset is scheduled for " + effectiveResetDescription()
-                        + (data.lastResetDue().isEmpty()
-                                ? "; no completed reset recorded yet"
-                                : "; last completed " + data.lastResetDue())));
+                        + "; last finished: " + data.lastResetFinished(DawnmineConfig.resetZoneId())));
     }
 
     /**
@@ -699,7 +697,8 @@ public class MineManager {
     public static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
             + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
-            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down.";
+            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down. "
+            + "Below the first layer there are no lamps, so bring torches.";
 
     public enum CheckpointResult { TRAVELED, INVALID_STATE, NOT_FOUND, FAILED }
 
@@ -849,7 +848,8 @@ public class MineManager {
                 site.id(), site.label(), arrival);
         finder.sendSystemMessage(Component.literal("Checkpoint found: " + site.label()
                 + ". The barrel is your private Dispatch, the lodestone takes you to the surface, and "
-                + "everyone can now travel here with '/dawnmine checkpoints'. "
+                + "everyone can now travel here with '/dawnmine checkpoints'. There are no lamps on this layer: "
+                + "light your way with torches. "
                 + wayDown(finder.blockPosition())));
         ServerLevel mine = mineLevel();
         if (mine != null) {

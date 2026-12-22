@@ -298,8 +298,8 @@ public final class DawnmineCommand {
         lines.add("Reset progress: " + (data.resetInProgress()
                 ? data.resetPhase() + " '" + data.resetDue() + "' at column " + data.resetCursor()
                         + " (" + data.resetAttempts() + " attempts)"
-                : "none running; last completed "
-                        + (data.lastResetDue().isEmpty() ? "(none yet)" : data.lastResetDue())));
+                : "none running; last finished: "
+                        + data.lastResetFinished(DawnmineConfig.resetZoneId())));
         lines.add("Netherrack: " + (DawnmineConfig.netherrackEnabled()
                 ? "enabled, 1 attempt per " + DawnmineConfig.netherrackColumnInterval() + " eligible columns (deepest region only)"
                 : "off (default)"));

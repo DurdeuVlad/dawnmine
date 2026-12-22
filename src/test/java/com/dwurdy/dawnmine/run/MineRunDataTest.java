@@ -685,6 +685,13 @@ class MineRunDataTest {
         assertEquals("2026-11-03T06:00", data.lastResetDue());
         assertEquals(ResetPhase.NONE, data.resetPhase());
 
+        // Staff still see that a reset finished: a new world or a manual reset never shows the scheduled hour.
+        java.time.ZoneId utc = java.time.ZoneOffset.UTC;
+        assertEquals("none yet", readyRun().lastResetFinished(utc));
+        String finished = data.lastResetFinished(utc);
+        assertTrue(finished.matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d"), finished);
+        assertEquals(finished, MineRunData.load(data.save(new CompoundTag(), null), null).lastResetFinished(utc));
+
         // A real scheduled key still updates the dedupe record.
         data.beginDailyReset("2026-11-04T06:00");
         data.completeDailyReset("2026-11-04T06:00");
