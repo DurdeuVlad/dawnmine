@@ -89,6 +89,32 @@ public class MineManager {
         data.markFailed("mine generation stopped: " + (detail == null ? "unknown error" : detail));
     }
 
+    /**
+     * The mods, data packs or this mod changed since the run was made, so its saved plan no longer
+     * describes what would be generated. Restores the mine and starts a new run by itself: updating
+     * a pack must not leave the mine closed until an operator repairs it.
+     */
+    public synchronized void restartForChangedContent(String detail) {
+        data.markFailed(detail);
+        MineDailyReset.RequestResult request = MineDailyReset.get(server).requestManualReset();
+        LOGGER.warn("[dawnmine] {}; starting a new run ({}).", detail, request);
+        if (request == MineDailyReset.RequestResult.STARTED) {
+            com.dwurdy.dawnmine.command.MineMessages.notifyAdmins(server,
+                    net.minecraft.commands.Commands.LEVEL_GAMEMASTERS,
+                    "Dawnmine: " + detail + ". A new run is being prepared; nothing else is needed.");
+        }
+    }
+
+    /** True when a player could enter right now. */
+    public boolean canEnterNow() {
+        return data.status() == RunStatus.READY && !data.resetInProgress() && preparationComplete();
+    }
+
+    /** Drops the manager of a stopped server, so a closed single-player world can be freed. */
+    public static synchronized void clear() {
+        instance = null;
+    }
+
     public ServerLevel mineLevel() {
         return server.getLevel(MINE_DIMENSION);
     }
@@ -212,7 +238,8 @@ public class MineManager {
                 return steps;
             }
             steps.add(Step.ok("existing run", "already initialized as run " + data.runId() + "; nothing was changed"));
-            steps.add(verifyArrivalPad());
+            steps.add(cavesPlannedOrStarted() ? verifyArrivalPad()
+                    : Step.ok("arrival pad", "is checked as soon as the caves are planned, in a few seconds"));
             if (!registerArrivalSafeZone()) {
                 data.markFailed("could not register the mine arrival safe zone");
                 steps.add(Step.fail("arrival safe zone", "could not register the bounded arrival safe zone"));
@@ -242,7 +269,9 @@ public class MineManager {
         }
 
         OreCatalog.Completeness oreCatalog = OreCatalog.active().completeness(mine);
-        if (!oreCatalog.complete()) {
+        if (oreCatalog.complete()) {
+            steps.add(Step.ok("ore catalog", OreCatalog.summary()));
+        } else {
             String detail = OreCatalog.describe(oreCatalog);
             data.markFailed("ore catalog is incomplete: " + detail);
             steps.add(Step.fail("ore catalog", detail));
@@ -287,7 +316,9 @@ public class MineManager {
 
             // M2a's complete topology must pass its pre-mutation gate before
             // even the M1 arrival pad is written into the mine dimension.
-            Step arrivalPad = placeArrivalPad(mine);
+            // The pad needs the cave plan, which takes seconds: the generator places it once the plan is there.
+            Step arrivalPad = cavesPlannedOrStarted() ? placeArrivalPad(mine)
+                    : Step.ok("arrival pad", "is placed as soon as the caves are planned, in a few seconds");
             steps.add(arrivalPad);
             if (!arrivalPad.ok()) {
                 data.markFailed("arrival pad placement failed");
@@ -340,7 +371,14 @@ public class MineManager {
         }
     }
 
-    private Step verifyArrivalPad() {
+    /** True once the current run's caves are planned; starts the planning when nobody did yet. */
+    public boolean cavesPlannedOrStarted() {
+        return com.dwurdy.dawnmine.generation.CaveTerrain.plannedOrStarted(data.seed(),
+                DawnmineConfig.mineRegionRadiusChunks());
+    }
+
+    /** Checks the arrival pad and puts it back when it is missing. Waits for the cave plan. */
+    public Step verifyArrivalPad() {
         ServerLevel mine = mineLevel();
         if (mine == null) {
             return Step.fail("arrival pad", "mine dimension is not loaded");
@@ -393,7 +431,7 @@ public class MineManager {
                         com.dwurdy.dawnmine.generation.LandmarkCatalog.definitions());
             } catch (IllegalStateException x) {
                 failure = x;
-                LOGGER.warn("[dawnmine] topology draw {}/{} cannot resolve "
+                LOGGER.debug("[dawnmine] topology draw {}/{} cannot resolve "
                         + "passages - re-drawing ({})",
                         draw + 1, MAX_TOPOLOGY_DRAWS, x.getMessage());
                 continue;
@@ -551,6 +589,8 @@ public class MineManager {
         }
         if (data.mineArrival() == null) {
             checks.add(Check.fail("arrival", "no arrival point recorded"));
+        } else if (mine != null && !cavesPlannedOrStarted()) {
+            checks.add(Check.warn("arrival", "the caves are still being planned; the arrival pad is checked after that"));
         } else if (mine == null || !isArrivalSafe(mine)) {
             checks.add(Check.fail("arrival", "arrival pad is damaged; run '/dawnmine recover repair'"));
         } else {
@@ -608,7 +648,8 @@ public class MineManager {
                 steps.add(Step.fail("inspect", "READY run record failed " + failures
                         + " validation check(s); re-running initialization"));
             } else {
-                steps.add(verifyArrivalPad());
+                steps.add(cavesPlannedOrStarted() ? verifyArrivalPad()
+                    : Step.ok("arrival pad", "is checked as soon as the caves are planned, in a few seconds"));
                 steps.add(Step.ok("recover", "run is healthy; no changes made"));
                 return steps;
             }
@@ -638,13 +679,13 @@ public class MineManager {
             // run marked READY mid-finalize; entry stays locked until the
             // transaction records its occurrence.
             return new EnterOutcome(EnterResult.NOT_READY,
-                    "the mine is resetting for a new day; it reopens in a few minutes");
+                    "the mine is resetting for a new day; everyone is told when it reopens");
         }
         if (!data.status().entryAllowed()) {
             return new EnterOutcome(EnterResult.NOT_READY,
                     switch (data.status()) {
                         case FAILED -> "the mine is being repaired by staff; please try again later";
-                        case RESETTING -> "the mine is resetting for a new day; it reopens in a few minutes";
+                        case RESETTING -> "the mine is resetting for a new day; everyone is told when it reopens";
                         default -> "the mine is not open yet; staff can open it with '/dawnmine setup initialize'";
                     });
         }
@@ -759,7 +800,8 @@ public class MineManager {
         CheckpointSites.Site site = sites == null ? null : sites.byId(stationId);
         if (site == null) return "The mine remains walkable from here.";
         if (site.layer() + 1 >= CheckpointSites.LAYER_NAMES.length) {
-            return "This is the deepest layer.";
+            String foreman = com.dwurdy.dawnmine.encounter.ForemanBoss.whereabouts(server);
+            return "This is the deepest layer." + (foreman.isEmpty() ? "" : " " + foreman);
         }
         return "The way down to the " + CheckpointSites.LAYER_NAMES[site.layer() + 1]
                 + " is one of the staircases spread around this layer.";

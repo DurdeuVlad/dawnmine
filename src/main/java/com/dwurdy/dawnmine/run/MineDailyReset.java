@@ -34,6 +34,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.lighting.LightEngine;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
@@ -62,6 +63,8 @@ public final class MineDailyReset {
     private static final int EXISTENCE_PROBE_WINDOW = 256;
     /** Bounded chunk-column restore work per cleanup tick. */
     private static final int RESTORES_PER_TICK = 4;
+    /** Chunk columns whose new terrain is computed ahead of the cursor, on the background threads. */
+    private static final int BASELINE_WINDOW = 24;
     private static final long CLEANUP_BUDGET_NANOS = 15_000_000L;
     /** Ticks spent discarding late-loading entity sections before finalize. */
     private static final int SETTLE_TICKS = 15;
@@ -85,6 +88,8 @@ public final class MineDailyReset {
     private int lastCleanupProgressBucket = -1;
     private int probesIssued;
     private final TreeMap<Integer, CompletableFuture<Optional<CompoundTag>>> probes = new TreeMap<>();
+    /** The new terrain of the next columns, by column index: 256 block columns, x first. */
+    private final Map<Integer, CompletableFuture<NoiseColumn[]>> baselines = new HashMap<>();
     private int settleTicks;
     private long retryNotBeforeTick = Long.MIN_VALUE;
     private List<BlockState> flatLayers;
@@ -109,6 +114,10 @@ public final class MineDailyReset {
             instance = new MineDailyReset(server);
         }
         return instance;
+    }
+
+    public static synchronized void clear() {
+        instance = null;
     }
 
     /** Called once the saved run has been loaded by the server. */
@@ -259,6 +268,7 @@ public final class MineDailyReset {
         lastCleanupProgressBucket = -1;
         probesIssued = 0;
         probes.clear();
+        baselines.clear();
         settleTicks = 0;
         retryNotBeforeTick = Long.MIN_VALUE;
         flatLayers = null;
@@ -345,6 +355,10 @@ public final class MineDailyReset {
                     + "cleanup cannot restore the baseline");
             return;
         }
+        if (noiseGenerator != null && data.pendingSeed() != 0
+                && !com.dwurdy.dawnmine.generation.CaveTerrain.plannedOrStarted(data.pendingSeed(), shellRadius)) {
+            return; // the new caves are still being planned in the background: the server must not wait for them
+        }
         long deadline = System.nanoTime() + CLEANUP_BUDGET_NANOS;
         int restores = 0;
         int cursor = data.resetCursor();
@@ -356,8 +370,14 @@ public final class MineDailyReset {
                 break;
             }
             if (state == ColumnState.EXISTS) {
+                CompletableFuture<NoiseColumn[]> baseline = baselines.get(cursor);
+                if (noiseGenerator != null && (baseline == null || !baseline.isDone())) {
+                    probes.put(cursor, CompletableFuture.completedFuture(Optional.of(new CompoundTag())));
+                    break; // its new terrain is still being computed in the background
+                }
+                baselines.remove(cursor);
                 try {
-                    restoreColumn(mine, cursor);
+                    restoreColumn(mine, cursor, baseline == null ? null : baseline.join());
                     restores++;
                 } catch (RuntimeException e) {
                     failReset(data, "chunk column " + describeColumn(cursor)
@@ -367,6 +387,7 @@ public final class MineDailyReset {
                     return;
                 }
             } else {
+                baselines.remove(cursor);
                 columnsMissing++;
             }
             cursor++;
@@ -429,7 +450,8 @@ public final class MineDailyReset {
                     + elapsedMs + " ms";
             LOGGER.info("[dawnmine] {}", summary);
             MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
-                    "Daily mine reset complete: new run " + data.runId() + " is open.");
+                    "Daily mine reset: the old mine is cleared, run " + data.runId()
+                            + " is being prepared. Everyone is told when it opens.");
             resetSessionState();
         } else {
             int attempts = data.noteResetAttempt();
@@ -475,6 +497,23 @@ public final class MineDailyReset {
      * regions are only checked, never generated: a column that does not exist
      * is already at baseline and is skipped for free. */
     private void issueProbes(ServerLevel mine, int fromCursor) {
+        if (noiseGenerator != null) {
+            var random = mine.getChunkSource().randomState();
+            for (int index = fromCursor; index < Math.min(resetColumns.size(), fromCursor + BASELINE_WINDOW); index++) {
+                baselines.computeIfAbsent(index, wanted -> {
+                    ChunkPos chunk = new ChunkPos(resetColumns.get(wanted));
+                    var generator = noiseGenerator;
+                    return CompletableFuture.supplyAsync(() -> {
+                        NoiseColumn[] columns = new NoiseColumn[256];
+                        for (int i = 0; i < columns.length; i++) {
+                            columns[i] = generator.baselineColumn(chunk.getMinBlockX() + (i >> 4),
+                                    chunk.getMinBlockZ() + (i & 15), mine, random);
+                        }
+                        return columns;
+                    }, net.minecraft.Util.backgroundExecutor());
+                });
+            }
+        }
         while (probesIssued < resetColumns.size()
                 && probesIssued < fromCursor + EXISTENCE_PROBE_WINDOW
                 && probes.size() < EXISTENCE_PROBE_WINDOW) {
@@ -524,7 +563,7 @@ public final class MineDailyReset {
      * column to the generator baseline, and removes block entities there.
      * For the run-seeded noise generator the baseline is the fresh terrain
      * the new run's seed produces; nothing outside the volumes is touched. */
-    private void restoreColumn(ServerLevel mine, int cursor) {
+    private void restoreColumn(ServerLevel mine, int cursor, NoiseColumn[] noiseColumns) {
         long packed = resetColumns.get(cursor);
         int cx = ChunkPos.getX(packed);
         int cz = ChunkPos.getZ(packed);
@@ -532,7 +571,6 @@ public final class MineDailyReset {
         int minY = chunk.getMinBuildHeight();
         int topY = minY + chunk.getHeight() - 1;
         int changed = 0;
-        Map<Long, NoiseColumn> noiseColumns = new HashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (OwnedVolume volume : mineVolumes) {
             int x0 = Math.max(volume.min().getX(), cx * 16);
@@ -552,12 +590,16 @@ public final class MineDailyReset {
                 for (int x = x0; x <= x1; x++) {
                     for (int z = z0; z <= z1; z++) {
                         BlockState baseline = baselineAt(mine, noiseColumns, cx, cz, x, y, z, minY, topY);
-                        if (section.getBlockState(x & 15, y & 15, z & 15).equals(baseline)) {
+                        BlockState before = section.getBlockState(x & 15, y & 15, z & 15);
+                        if (before.equals(baseline)) {
                             continue;
                         }
                         section.setBlockState(x & 15, y & 15, z & 15, baseline);
                         pos.set(x, y, z);
-                        mine.getChunkSource().getLightEngine().checkBlock(pos);
+                        // Rock for other rock is most of a column and changes no light.
+                        if (LightEngine.hasDifferentLightProperties(chunk, pos, before, baseline)) {
+                            mine.getChunkSource().getLightEngine().checkBlock(pos);
+                        }
                         changed++;
                     }
                 }
@@ -588,7 +630,7 @@ public final class MineDailyReset {
      * the full-height bedrock shell and roof inside the shell boundary,
      * then the run-seeded noise terrain column (or the flat layers when
      * the legacy flat generator is installed). */
-    private BlockState baselineAt(ServerLevel mine, Map<Long, NoiseColumn> columns,
+    private BlockState baselineAt(ServerLevel mine, NoiseColumn[] columns,
                                   int cx, int cz, int x, int y, int z, int minY, int topY) {
         if (MineShellGeometry.inside(cx, cz, shellRadius)) {
             boolean side = (MineShellGeometry.isWestWall(cx, shellRadius) && x == cx * 16)
@@ -600,10 +642,7 @@ public final class MineDailyReset {
             }
         }
         if (noiseGenerator != null) {
-            NoiseColumn column = columns.computeIfAbsent(ChunkPos.asLong(x, z),
-                    key -> noiseGenerator.baselineColumn(x, z, mine,
-                            mine.getChunkSource().randomState()));
-            BlockState state = column.getBlock(y);
+            BlockState state = columns[(x & 15) << 4 | z & 15].getBlock(y);
             return state != null ? state : Blocks.AIR.defaultBlockState();
         }
         int layer = y - minY;

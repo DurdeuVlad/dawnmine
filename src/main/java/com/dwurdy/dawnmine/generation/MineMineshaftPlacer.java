@@ -29,7 +29,7 @@ import org.slf4j.LoggerFactory;
  * scenery: a structure that does not fit is skipped, never fatal, and the daily reset clears it
  * with the rest of the terrain.
  */
-public final class MineMineshaftPlacer {
+final class MineMineshaftPlacer {
     private static final Logger LOGGER = LoggerFactory.getLogger("dawnmine");
     /** No shaft may overlap this central square; it contains the hub,
      * gateway band, arrival corridor and entrance apron. */
@@ -64,8 +64,6 @@ public final class MineMineshaftPlacer {
         return specs;
     }
 
-    private MineMineshaftPlacer() { }
-
     /** Placement attempts per configured entry; each is one cheap structure evaluation. */
     private static final int ATTEMPTS_PER_SPEC = 64;
     /** Kept clear around every staircase cell, checkpoint pad and landmark. */
@@ -78,197 +76,266 @@ public final class MineMineshaftPlacer {
 
     /**
      * Places the configured structures into the run's caves, once per run, after the region is
-     * pregenerated. Each attempt picks an open cave column on one layer, lets the structure lay
+     * pregenerated, a few milliseconds per tick. Each attempt picks an open cave column on one layer, lets the structure lay
      * itself out there, then lifts or lowers the whole layout so its lowest floor meets the cave
      * floor. A layout is kept only if it fits inside that layer's rock band (never cutting into
      * another layer), opens onto the cave, and stays clear of the hub, every staircase, every
      * checkpoint pad, every landmark and loot spot, the safe zones and the other structures.
      */
-    public static int place(MinecraftServer server, ServerLevel mine, MineRunData data,
-                            com.dwurdy.dawnmine.cave.CaveStack stack) {
-        if (!(mine.getChunkSource().getGenerator() instanceof RunSeedNoiseLevelSource noise)) {
-            return 0;
-        }
-        for (MineRunData.PlacedStructure receipt : data.placedStructures()) {
-            if (receipt.runId().equals(data.runId())) {
-                LOGGER.info("[dawnmine] Optional structures already placed for run {} ({} receipt(s)); skipping.",
-                        data.runId(), data.placedStructures().size());
-                return 0;
+    private final MinecraftServer server;
+    private final ServerLevel mine;
+    private final MineRunData data;
+    private final String runId;
+    private final com.dwurdy.dawnmine.cave.CaveStack stack;
+    private final RunSeedNoiseLevelSource noise;
+    private final int shell;
+    private final com.dwurdy.dawnmine.cave.Landmarks landmarks;
+    private final com.dwurdy.dawnmine.cave.LootSites loot;
+    private final com.dwurdy.dawnmine.cave.CheckpointSites stations;
+    private final java.util.Iterator<SiteSpec> specs;
+    private final List<BoundingBox> claimedBoxes = new ArrayList<>();
+    private int placed;
+    private int specIndex;
+    private boolean finished;
+    private final ShapeSettlingLevel settling;
+
+    // The entry being placed.
+    private SiteSpec spec;
+    private Structure structure;
+    private RandomSource picker;
+    private int attempt;
+    private int specPlaced;
+    private Map<String, Integer> rejected;
+    private ShaftPlan bestShaft;
+    private int shaftTries;
+    /** The accepted structure that is being written, or null. */
+    private Writing writing;
+
+    /** An accepted layout and the chunks it still has to be written into. */
+    private record Writing(String structureId, StructureStart start, BoundingBox box, int layer, ShaftPlan shaft,
+                           RandomSource random, java.util.ArrayDeque<ChunkPos> chunks) { }
+
+    MineMineshaftPlacer(MinecraftServer server, ServerLevel mine, MineRunData data,
+                        com.dwurdy.dawnmine.cave.CaveStack stack, RunSeedNoiseLevelSource noise) {
+        this.server = server;
+        this.mine = mine;
+        this.data = data;
+        this.runId = data.runId();
+        this.stack = stack;
+        this.noise = noise;
+        this.settling = new ShapeSettlingLevel(mine);
+        this.shell = noise.shellRadiusChunks();
+        this.landmarks = CaveTerrain.landmarks(stack, data.seed());
+        this.loot = CaveTerrain.lootSites(stack, data.seed());
+        this.stations = CaveTerrain.checkpoints(stack, data.seed());
+        this.specs = configuredSites().iterator();
+    }
+
+    /** True while the work belongs to the run it was made for. */
+    boolean isFor(MineRunData current) {
+        return runId.equals(current.runId());
+    }
+
+    int placed() {
+        return placed;
+    }
+
+    /** Works for about this long; true when every structure is placed. Always moves on by one step. */
+    boolean work(long budgetNanos) {
+        long until = System.nanoTime() + budgetNanos;
+        do {
+            if (writing != null) {
+                write();
+            } else if (spec != null && specPlaced < spec.count() && attempt < ATTEMPTS_PER_SPEC) {
+                attempt++;
+                tryOneSite();
+            } else if (!nextSpec()) {
+                finish();
+                return true;
             }
+        } while (System.nanoTime() < until);
+        return false;
+    }
+
+    /** Settles the ore records of what was written; also called when the server stops halfway. */
+    void finish() {
+        if (!finished) {
+            finished = true;
+            reconcileOreOrigins(mine, data, claimedBoxes);
         }
-        int shell = noise.shellRadiusChunks();
-        com.dwurdy.dawnmine.cave.Landmarks landmarks = CaveTerrain.landmarks(stack, data.seed());
-        com.dwurdy.dawnmine.cave.LootSites loot = CaveTerrain.lootSites(stack, data.seed());
-        com.dwurdy.dawnmine.cave.CheckpointSites stations = com.dwurdy.dawnmine.cave.CheckpointSites.plan(stack);
-        net.minecraft.core.Registry<Structure> structures = server.registryAccess()
-                .registryOrThrow(Registries.STRUCTURE);
-        List<BoundingBox> claimedBoxes = new ArrayList<>();
-        int placed = 0;
-        int specIndex = 0;
-        try {
-        for (SiteSpec spec : configuredSites()) {
-            if (spec.count() <= 0) {
+    }
+
+    private boolean nextSpec() {
+        if (spec != null && specPlaced < spec.count()) {
+            LOGGER.info("[dawnmine] Only {} of {} {} sites placed for run {}; rejected: {}.",
+                    specPlaced, spec.count(), spec.structureId(), data.runId(), rejected);
+        }
+        spec = null;
+        while (specs.hasNext()) {
+            SiteSpec next = specs.next();
+            if (next.count() <= 0) {
                 continue;
             }
-            Structure structure;
             try {
-                structure = structures.get(ResourceLocation.parse(spec.structureId()));
+                structure = server.registryAccess().registryOrThrow(Registries.STRUCTURE)
+                        .get(ResourceLocation.parse(next.structureId()));
             } catch (RuntimeException e) {
                 LOGGER.warn("[dawnmine] Ignoring malformed structure id '{}' for run {}.",
-                        spec.structureId(), data.runId());
+                        next.structureId(), data.runId());
                 continue;
             }
             if (structure == null) {
                 LOGGER.info("[dawnmine] Skipping structure {} for run {}: not registered "
-                        + "(mod not present).", spec.structureId(), data.runId());
+                        + "(mod not present).", next.structureId(), data.runId());
                 continue;
             }
-            RandomSource picker = RandomSource.create(data.seed() ^ (SITE_SALT + specIndex++));
-            int specPlaced = 0;
-            Map<String, Integer> rejected = new java.util.TreeMap<>();
-            ShaftPlan bestShaft = null;
-            int shaftTries = 0;
-            for (int attempt = 0; attempt < ATTEMPTS_PER_SPEC && specPlaced < spec.count(); attempt++) {
-                int layer = picker.nextInt(stack.layers());
-                com.dwurdy.dawnmine.cave.CaveSheet sheet = stack.sheet(layer);
-                int[] column = openColumn(sheet, picker);
-                if (column == null) {
-                    rejected.merge("no open cave column", 1, Integer::sum);
-                    continue;
-                }
-                ChunkPos site = new ChunkPos(column[0] >> 4, column[1] >> 4);
-                StructureStart start;
-                try {
-                    start = structure.generate(
-                            server.registryAccess(),
-                            noise, noise.getBiomeSource(),
-                            noise.runState(mine.getChunkSource().randomState()),
-                            mine.getStructureManager(), data.seed() + attempt, site, 0, mine,
-                            biome -> true);
-                } catch (RuntimeException e) {
-                    LOGGER.warn("[dawnmine] Structure {} failed to evaluate at {} for run {}.",
-                            spec.structureId(), site, data.runId(), e);
-                    continue;
-                }
-                if (!start.isValid() || start.getPieces().isEmpty()) {
-                    rejected.merge("structure declined the site", 1, Integer::sum);
-                    continue;
-                }
-                CavePlanner.Spec band = CavePlanner.Spec.layer(layer, shell);
-                int shaftPieces = 0;
-                int shaftTunnels = 0;
-                BlockPos shaftEntrance = null;
-                int shaftMouths = 0;
-                boolean shaft = start.getStructure().type()
-                        == net.minecraft.world.level.levelgen.structure.StructureType.MINESHAFT;
-                if (shaft) {
-                    // A mineshaft is a sprawling tree of tunnels. Lay it into the rock beside a
-                    // cave, the way a real working cuts its drifts through stone and breaks into
-                    // a cavern here and there, and keep only the branches that stay connected to
-                    // where it opens onto the cave. Several layouts are weighed and the one with
-                    // the most tunnel in rock wins, so the run gets a real branching network
-                    // instead of a lone rail track lying on a cavern floor.
-                    ShaftPlan plan = planShaft(start, site, sheet, mine, layer, band, stack, landmarks, loot,
-                            stations, data, claimedBoxes, shell);
-                    if (plan != null && (bestShaft == null || plan.better(bestShaft))) {
-                        bestShaft = plan;
-                    }
-                    shaftTries++;
-                    boolean lastTry = shaftTries >= SHAFT_LAYOUTS_PER_SITE || attempt + 1 >= ATTEMPTS_PER_SPEC;
-                    if (!lastTry && (bestShaft == null || bestShaft.tunnels() < GOOD_TUNNEL_PIECES)) {
-                        if (plan == null) {
-                            rejected.merge("no connected tunnel network fits", 1, Integer::sum);
-                        }
-                        continue;
-                    }
-                    ShaftPlan chosen = bestShaft;
-                    bestShaft = null;
-                    shaftTries = 0;
-                    if (chosen == null || chosen.tunnels() < MIN_TUNNEL_PIECES) {
-                        rejected.merge("tunnel network too small", 1, Integer::sum);
-                        continue;
-                    }
-                    start = chosen.start();
-                    shaftPieces = chosen.pieces();
-                    shaftTunnels = chosen.tunnels();
-                    shaftEntrance = chosen.entrance();
-                    shaftMouths = chosen.mouths();
-                } else {
-                    // Lift or lower the whole layout so its lowest floor is the cave floor here.
-                    // The start's own box is computed lazily from its pieces, so it is read only after.
-                    int layoutMinY = Integer.MAX_VALUE;
-                    for (var piece : start.getPieces()) {
-                        layoutMinY = Math.min(layoutMinY, piece.getBoundingBox().minY());
-                    }
-                    int dy = sheet.floorAt(column[0], column[1]) + 1 - layoutMinY;
-                    for (var piece : start.getPieces()) {
-                        piece.move(0, dy, 0);
-                    }
-                }
-                BoundingBox box = start.getBoundingBox();
-                // A shaft plan is already checked piece by piece and joined to the cave.
-                String reason = shaft ? null
-                        : !insideMine(box, shell) ? "outside the shell"
-                        : overlapsProtected(box) ? "hub reserve"
-                        : box.minY() <= band.bandMinY() || box.maxY() >= band.bandMaxY()
-                                || box.maxY() > DEEP_CEILING_Y ? "taller than the layer"
-                        : openColumns(sheet, box) < MIN_OPEN_COLUMNS ? "buried in rock"
-                        : overlapsKeepouts(mine, box, layer, stack, landmarks, loot, stations, data, claimedBoxes)
-                                ? "too close to a route, station, landmark, loot or structure" : null;
-                if (reason != null) {
-                    rejected.merge(reason, 1, Integer::sum);
-                    continue;
-                }
-                // Claim the volume before writing: a half-written structure must still block
-                // later candidates.
-                if (shaft) {
-                    for (var piece : start.getPieces()) {
-                        claimedBoxes.add(piece.getBoundingBox());
-                    }
-                } else {
-                    claimedBoxes.add(box);
-                }
-                StructureStart placing = start;
-                ChunkPos min = new ChunkPos(box.minX() >> 4, box.minZ() >> 4);
-                ChunkPos max = new ChunkPos(box.maxX() >> 4, box.maxZ() >> 4);
-                try {
-                    ChunkPos.rangeClosed(min, max).forEach(chunk -> {
-                        mine.getChunk(chunk.x, chunk.z); // pregenerated: a disk read at most
-                        placing.placeInChunk(
-                                mine, mine.structureManager(), noise, picker.fork(),
-                                new BoundingBox(
-                                        chunk.getMinBlockX(), mine.getMinBuildHeight(), chunk.getMinBlockZ(),
-                                        chunk.getMaxBlockX(), mine.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()),
-                                chunk);
-                    });
-                } catch (RuntimeException e) {
-                    LOGGER.warn("[dawnmine] Structure {} failed while writing at {} for run {}.",
-                            spec.structureId(), site, data.runId(), e);
-                    continue;
-                }
-                int chests = dressChests(mine, box, data, layer);
-                placed++;
-                specPlaced++;
-                data.addPlacedStructure(spec.structureId(), box);
-                if (shaft) {
-                    LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} piece(s), {} of them "
-                                    + "tunnel in rock, {} walk-in mouth(s), the widest near {} {} {}, {} chest(s) set to the layer's crate loot).",
-                            spec.structureId(), data.runId(), layer, box, shaftPieces, shaftTunnels, shaftMouths,
-                            shaftEntrance.getX(), shaftEntrance.getY(), shaftEntrance.getZ(), chests);
-                } else {
-                    LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} chest(s) set to the layer's crate loot).",
-                            spec.structureId(), data.runId(), layer, box, chests);
-                }
+            spec = next;
+            picker = RandomSource.create(data.seed() ^ (SITE_SALT + specIndex++));
+            attempt = 0;
+            specPlaced = 0;
+            rejected = new java.util.TreeMap<>();
+            bestShaft = null;
+            shaftTries = 0;
+            return true;
+        }
+        return false;
+    }
+
+    /** Lays the structure out at one random site and accepts or rejects it. */
+    private void tryOneSite() {
+        int layer = picker.nextInt(stack.layers());
+        com.dwurdy.dawnmine.cave.CaveSheet sheet = stack.sheet(layer);
+        int[] column = openColumn(sheet, picker);
+        if (column == null) {
+            rejected.merge("no open cave column", 1, Integer::sum);
+            return;
+        }
+        ChunkPos site = new ChunkPos(column[0] >> 4, column[1] >> 4);
+        StructureStart start;
+        try {
+            start = structure.generate(
+                    server.registryAccess(),
+                    noise, noise.getBiomeSource(),
+                    noise.runState(mine.getChunkSource().randomState()),
+                    mine.getStructureManager(), data.seed() + attempt - 1, site, 0, mine,
+                    biome -> true);
+        } catch (RuntimeException e) {
+            LOGGER.warn("[dawnmine] Structure {} failed to evaluate at {} for run {}.",
+                    spec.structureId(), site, data.runId(), e);
+            return;
+        }
+        if (!start.isValid() || start.getPieces().isEmpty()) {
+            rejected.merge("structure declined the site", 1, Integer::sum);
+            return;
+        }
+        CavePlanner.Spec band = CavePlanner.Spec.layer(layer, shell);
+        ShaftPlan chosen = null;
+        boolean shaft = start.getStructure().type()
+                == net.minecraft.world.level.levelgen.structure.StructureType.MINESHAFT;
+        if (shaft) {
+            // A mineshaft is a sprawling tree of tunnels. Lay it into the rock beside a
+            // cave, the way a real working cuts its drifts through stone and breaks into
+            // a cavern here and there, and keep only the branches that stay connected to
+            // where it opens onto the cave. Several layouts are weighed and the one with
+            // the most tunnel in rock wins, so the run gets a real branching network
+            // instead of a lone rail track lying on a cavern floor.
+            ShaftPlan plan = planShaft(start, site, sheet, mine, layer, band, stack, landmarks, loot,
+                    stations, data, claimedBoxes, shell);
+            if (plan != null && (bestShaft == null || plan.better(bestShaft))) {
+                bestShaft = plan;
             }
-            if (specPlaced < spec.count()) {
-                LOGGER.info("[dawnmine] Only {} of {} {} sites placed for run {}; rejected: {}.",
-                        specPlaced, spec.count(), spec.structureId(), data.runId(), rejected);
+            shaftTries++;
+            boolean lastTry = shaftTries >= SHAFT_LAYOUTS_PER_SITE || attempt >= ATTEMPTS_PER_SPEC;
+            if (!lastTry && (bestShaft == null || bestShaft.tunnels() < GOOD_TUNNEL_PIECES)) {
+                if (plan == null) {
+                    rejected.merge("no connected tunnel network fits", 1, Integer::sum);
+                }
+                return;
+            }
+            chosen = bestShaft;
+            bestShaft = null;
+            shaftTries = 0;
+            if (chosen == null || chosen.tunnels() < MIN_TUNNEL_PIECES) {
+                rejected.merge("tunnel network too small", 1, Integer::sum);
+                return;
+            }
+            start = chosen.start();
+        } else {
+            // Lift or lower the whole layout so its lowest floor is the cave floor here.
+            // The start's own box is computed lazily from its pieces, so it is read only after.
+            int layoutMinY = Integer.MAX_VALUE;
+            for (var piece : start.getPieces()) {
+                layoutMinY = Math.min(layoutMinY, piece.getBoundingBox().minY());
+            }
+            int dy = sheet.floorAt(column[0], column[1]) + 1 - layoutMinY;
+            for (var piece : start.getPieces()) {
+                piece.move(0, dy, 0);
             }
         }
-        } finally {
-            reconcileOreOrigins(mine, data, claimedBoxes);
+        BoundingBox box = start.getBoundingBox();
+        // A shaft plan is already checked piece by piece and joined to the cave.
+        String reason = shaft ? null
+                : !insideMine(box, shell) ? "outside the shell"
+                : overlapsProtected(box) ? "hub reserve"
+                : box.minY() <= band.bandMinY() || box.maxY() >= band.bandMaxY()
+                        || box.maxY() > DEEP_CEILING_Y ? "taller than the layer"
+                : openColumns(sheet, box) < MIN_OPEN_COLUMNS ? "buried in rock"
+                : overlapsKeepouts(mine, box, layer, stack, landmarks, loot, stations, data, claimedBoxes)
+                        ? "too close to a route, station, landmark, loot or structure" : null;
+        if (reason != null) {
+            rejected.merge(reason, 1, Integer::sum);
+            return;
         }
-        return placed;
+        // Claim the volume before writing: a half-written structure must still block
+        // later candidates.
+        if (shaft) {
+            for (var piece : start.getPieces()) {
+                claimedBoxes.add(piece.getBoundingBox());
+            }
+        } else {
+            claimedBoxes.add(box);
+        }
+        java.util.ArrayDeque<ChunkPos> chunks = new java.util.ArrayDeque<>();
+        ChunkPos.rangeClosed(new ChunkPos(box.minX() >> 4, box.minZ() >> 4),
+                new ChunkPos(box.maxX() >> 4, box.maxZ() >> 4)).forEach(chunks::add);
+        writing = new Writing(spec.structureId(), start, box, layer, chosen, picker, chunks);
+    }
+
+    /** Writes the accepted structure into one more chunk, and settles it after the last one. */
+    private void write() {
+        ChunkPos chunk = writing.chunks().poll();
+        if (chunk != null) {
+            try {
+                mine.getChunk(chunk.x, chunk.z); // pregenerated: a disk read at most
+                writing.start().placeInChunk(
+                        settling.view(), mine.structureManager(), noise, writing.random().fork(),
+                        new BoundingBox(
+                                chunk.getMinBlockX(), mine.getMinBuildHeight(), chunk.getMinBlockZ(),
+                                chunk.getMaxBlockX(), mine.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()),
+                        chunk);
+            } catch (RuntimeException e) {
+                LOGGER.warn("[dawnmine] Structure {} failed while writing at {} for run {}.",
+                        writing.structureId(), chunk, data.runId(), e);
+                writing = null;
+            }
+            return;
+        }
+        settling.settle();
+        int chests = dressChests(mine, writing.box(), data, writing.layer());
+        placed++;
+        specPlaced++;
+        data.addPlacedStructure(writing.structureId(), writing.box());
+        if (writing.shaft() != null) {
+            ShaftPlan plan = writing.shaft();
+            LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} piece(s), {} of them "
+                            + "tunnel in rock, {} walk-in mouth(s), the widest near {} {} {}, {} chest(s) set to the layer's crate loot).",
+                    writing.structureId(), data.runId(), writing.layer(), writing.box(), plan.pieces(), plan.tunnels(), plan.mouths(),
+                    plan.entrance().getX(), plan.entrance().getY(), plan.entrance().getZ(), chests);
+        } else {
+            LOGGER.info("[dawnmine] Placed {} for run {} on layer {} (box {}, {} chest(s) set to the layer's crate loot).",
+                    writing.structureId(), data.runId(), writing.layer(), writing.box(), chests);
+        }
+        writing = null;
     }
 
     /** Mineshaft layouts weighed per placed shaft; the one with the most tunnel in rock wins. */
@@ -532,6 +599,7 @@ public final class MineMineshaftPlacer {
                             && e.getValue() instanceof net.minecraft.world.RandomizableContainer container) {
                         ((net.minecraft.world.Container) container).clearContent();
                         container.setLootTable(table, data.seed() ^ e.getKey().asLong());
+                        e.getValue().setChanged();
                         dressed++;
                     }
                 }

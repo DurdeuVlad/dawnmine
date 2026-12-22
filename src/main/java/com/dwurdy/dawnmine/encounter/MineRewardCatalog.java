@@ -24,8 +24,13 @@ public final class MineRewardCatalog extends SimpleJsonResourceReloadListener {
     private static final String DIRECTORY = "mine_rewards";
     private static volatile Map<String, Reward> rewards = Map.of();
 
-    public record Reward(String tier, ResourceLocation itemId, int chanceBasisPoints,
-                         int minCount, int maxCount, String purpose, String sourceAndSink) {
+    public record Reward(String tier, ResourceLocation itemId, ResourceLocation fallbackItem,
+                         int chanceBasisPoints, int minCount, int maxCount, String purpose,
+                         String sourceAndSink) {
+        public Reward(String tier, ResourceLocation itemId, int chanceBasisPoints,
+                      int minCount, int maxCount, String purpose, String sourceAndSink) {
+            this(tier, itemId, null, chanceBasisPoints, minCount, maxCount, purpose, sourceAndSink);
+        }
         public Reward {
             if (tier == null || tier.isBlank() || itemId == null || chanceBasisPoints < 0
                     || chanceBasisPoints > 10_000 || minCount < 1 || maxCount < minCount
@@ -33,6 +38,11 @@ public final class MineRewardCatalog extends SimpleJsonResourceReloadListener {
                     || sourceAndSink == null || sourceAndSink.isBlank()) {
                 throw new IllegalArgumentException("invalid mine reward");
             }
+        }
+        /** The reward to use when {@link #itemId} belongs to a mod this server does not have. */
+        Reward withFallback() {
+            return fallbackItem == null ? this : new Reward(tier, fallbackItem, null, chanceBasisPoints,
+                    minCount, maxCount, purpose, sourceAndSink);
         }
         public double chancePercent() { return chanceBasisPoints / 100.0; }
     }
@@ -49,7 +59,9 @@ public final class MineRewardCatalog extends SimpleJsonResourceReloadListener {
         for (Map.Entry<ResourceLocation, JsonElement> entry : objects.entrySet()) {
             try {
                 Map<String, Reward> parsed = parse(entry.getValue().getAsJsonObject());
-                for (Reward reward : parsed.values()) {
+                for (Reward declared : parsed.values()) {
+                    Reward reward = BuiltInRegistries.ITEM.containsKey(declared.itemId())
+                            ? declared : declared.withFallback();
                     if (conflictedTiers.contains(reward.tier())) continue;
                     var item = BuiltInRegistries.ITEM.getOptional(reward.itemId()).orElse(null);
                     if (item == null || reward.maxCount() > item.getDefaultInstance().getMaxStackSize()) {
@@ -108,7 +120,9 @@ public final class MineRewardCatalog extends SimpleJsonResourceReloadListener {
         String tier = requiredString(json, "tier");
         ResourceLocation itemId = ResourceLocation.tryParse(requiredString(json, "item"));
         if (itemId == null) throw new JsonParseException("invalid item id for tier " + tier);
-        return new Reward(tier, itemId,
+        ResourceLocation fallback = json.has("fallback_item")
+                ? ResourceLocation.tryParse(requiredString(json, "fallback_item")) : null;
+        return new Reward(tier, itemId, fallback,
                 integer(json, "chanceBasisPoints", 0, 10_000),
                 integer(json, "minCount", 1, 16), integer(json, "maxCount", 1, 16),
                 requiredString(json, "purpose"), requiredString(json, "sourceAndSink"));

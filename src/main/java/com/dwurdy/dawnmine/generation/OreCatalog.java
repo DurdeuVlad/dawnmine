@@ -37,10 +37,13 @@ import org.slf4j.Logger;
  */
 public final class OreCatalog extends SimpleJsonResourceReloadListener {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final List<TagKey<Block>> DISCOVERED_ORE_TAGS = List.of(
+    static final List<TagKey<Block>> ORE_TAGS = List.of(
             TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", "ores")),
             TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", "ores/silver")),
             TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("fungidelight", "truffle_ore")));
+    /** The catalog exactly as the data packs declare it. */
+    private static volatile OreCatalogSnapshot declared = OreCatalogSnapshot.empty();
+    /** The declared catalog fitted to the installed mods; the one every consumer reads. */
     private static volatile OreCatalogSnapshot active = OreCatalogSnapshot.empty();
 
     public enum Tier {
@@ -117,8 +120,10 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
                                List<String> unavailableCatalogDropItems,
                                List<String> unavailableEncounterEntities,
                                List<String> unassignedTiers, List<String> catalogErrors) {
+        /** Ores of other mods that the catalog leaves out are information, not an error: a mine
+         * with its own ores in every layer works in any pack. */
         public boolean complete() {
-            return missingOreTagEntries.isEmpty() && unavailableCatalogEntries.isEmpty()
+            return unavailableCatalogEntries.isEmpty()
                     && unavailableCatalogDropItems.isEmpty()
                     && unavailableEncounterEntities.isEmpty()
                     && unassignedTiers.isEmpty() && catalogErrors.isEmpty();
@@ -136,12 +141,36 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> objects,
                          ResourceManager resourceManager, ProfilerFiller profiler) {
-        active = parseSnapshot(objects);
-        for (String error : active.errors) {
+        // Block tags are bound only after every reload listener has run, so the active catalog
+        // is refitted by resolveForInstalledMods() once they are; until then the previous one stays.
+        declared = parseSnapshot(objects);
+        for (String error : declared.errors) {
             LOGGER.error("[dawnmine] Ore catalog: {}", error);
         }
-        LOGGER.info("[dawnmine] Loaded {} mine ore catalog entries (fingerprint {}).",
-                active.entries().size(), active.fingerprint().substring(0, 12));
+        LOGGER.info("[dawnmine] Read {} mine ore catalog entries.", declared.entries().size());
+    }
+
+    /**
+     * Fits the declared catalog to this server: entries of mods that are not installed are left
+     * out, and ores of installed mods that the catalog does not know join it by their tags.
+     * Runs on the server thread after tags are bound (data load and server start).
+     */
+    public static void resolveForInstalledMods(boolean discovery, List<String> excluded) {
+        OreCatalogSnapshot next = OreCatalogResolver.resolveLive(declared, discovery, excluded);
+        boolean changed = !next.fingerprint().equals(active.fingerprint());
+        active = next;
+        if (changed) {
+            LOGGER.info("[dawnmine] Mine ore catalog ready: {} ores ({} found by tag), {} left out "
+                            + "because their mod is not installed (fingerprint {}).",
+                    next.entries().size(), next.discovered().size(), next.skipped().size(),
+                    next.fingerprint().substring(0, 12));
+            if (!next.discovered().isEmpty()) {
+                LOGGER.info("[dawnmine] Ores found by tag: {}", next.discovered());
+            }
+            if (!next.ignored().isEmpty()) {
+                LOGGER.info("[dawnmine] Tagged ores kept out of the mine: {}", next.ignored());
+            }
+        }
     }
 
     static OreCatalogSnapshot parseSnapshot(Map<ResourceLocation, JsonElement> objects) {
@@ -189,8 +218,20 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
         private final String fingerprint;
 
         private final List<String> errors;
+        private final List<ResourceLocation> skipped;
+        private final Set<ResourceLocation> discovered;
+        private final Map<ResourceLocation, String> ignored;
 
         private OreCatalogSnapshot(Map<ResourceLocation, Entry> entries, List<String> errors) {
+            this(entries, errors, List.of(), Set.of(), Map.of());
+        }
+
+        OreCatalogSnapshot(Map<ResourceLocation, Entry> entries, List<String> errors,
+                           List<ResourceLocation> skipped, Set<ResourceLocation> discovered,
+                           Map<ResourceLocation, String> ignored) {
+            this.skipped = List.copyOf(skipped);
+            this.discovered = java.util.Collections.unmodifiableSet(new TreeSet<>(discovered));
+            this.ignored = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(ignored));
             this.entries = Map.copyOf(entries);
             this.errors = List.copyOf(errors);
             Map<Tier, List<Entry>> grouped = new LinkedHashMap<>();
@@ -220,6 +261,25 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
 
         public Map<ResourceLocation, Entry> entries() {
             return entries;
+        }
+
+        List<String> errors() {
+            return errors;
+        }
+
+        /** Declared entries left out because their block or drops are not registered here. */
+        public List<ResourceLocation> skipped() {
+            return skipped;
+        }
+
+        /** Entries that came from the installed mods' ore tags, not from a data pack. */
+        public Set<ResourceLocation> discovered() {
+            return discovered;
+        }
+
+        /** Tagged ores that were deliberately not used, with the reason. */
+        public Map<ResourceLocation, String> ignored() {
+            return ignored;
         }
 
         public String fingerprint() {
@@ -257,7 +317,7 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
         public Completeness completeness(ServerLevel level) {
             Registry<Block> registry = level.registryAccess().registryOrThrow(Registries.BLOCK);
             Set<ResourceLocation> taggedOreIds = new TreeSet<>();
-            for (TagKey<Block> oreTag : DISCOVERED_ORE_TAGS) {
+            for (TagKey<Block> oreTag : ORE_TAGS) {
                 registry.getTagOrEmpty(oreTag).forEach(holder -> {
                     ResourceLocation id = registry.getKey(holder.value());
                     if (id != null) taggedOreIds.add(id);
@@ -355,9 +415,17 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
         }
     }
 
+    /** One line for operators: what the mine carries on this server. */
+    public static String summary() {
+        OreCatalogSnapshot now = active;
+        return now.entries().size() + " ores for the installed mods"
+                + (now.discovered().isEmpty() ? "" : ", " + now.discovered().size() + " of them found by tag")
+                + (now.ignored().isEmpty() ? "" : "; " + now.ignored().size() + " tagged ores kept out");
+    }
+
     public static String describe(Completeness completeness) {
         return "registered " + completeness.registeredEntries() + "/" + completeness.catalogEntries()
-                + ", missing ore-tag entries=" + completeness.missingOreTagEntries()
+                + ", tagged ores not used=" + completeness.missingOreTagEntries()
                 + ", unavailable=" + completeness.unavailableCatalogEntries()
                 + ", unavailable native drop items=" + completeness.unavailableCatalogDropItems()
                 + ", unavailable encounter entities=" + completeness.unavailableEncounterEntities()

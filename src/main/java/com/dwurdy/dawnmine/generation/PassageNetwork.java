@@ -172,7 +172,7 @@ public final class PassageNetwork {
                 break;
             } catch (IllegalStateException x) {
                 failure = x;
-                LOGGER.warn("[dawnmine] passage resolution attempt {}/{} failed"
+                LOGGER.debug("[dawnmine] passage resolution attempt {}/{} failed"
                         + " - re-drawing meanders ({})",
                         attempt + 1, MAX_RESOLVE_ATTEMPTS, x.getMessage());
             }

@@ -53,6 +53,20 @@ class ProgressionGraphTest {
         return new Graph(materials, upgrades, blocked);
     }
 
+    @Test
+    void withoutOtherModsOnlyVanillaItemsAreLeft() throws Exception {
+        Graph graph = bundledGraph();
+        java.util.function.Predicate<ResourceLocation> vanilla = id -> id.getNamespace().equals("minecraft");
+        ProgressionGraph.ProgressionSnapshot all = new ProgressionGraph.ProgressionSnapshot(
+                graph.materials(), graph.upgrades(), graph.blocked(), List.of());
+        ProgressionGraph.ProgressionSnapshot left = all.installedOnly(vanilla, vanilla);
+        assertFalse(left.materials().isEmpty());
+        assertFalse(left.upgrades().isEmpty());
+        assertTrue(left.materials().keySet().stream().allMatch(vanilla));
+        assertTrue(left.upgrades().stream().allMatch(upgrade -> vanilla.test(upgrade.output())));
+        assertEquals(all.fingerprint(), all.installedOnly(id -> true, id -> true).fingerprint());
+    }
+
     private static Graph bundledGraph() throws Exception {
         return parse(bundled("/data/dawnmine/progression/standard.json"));
     }

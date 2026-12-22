@@ -7,8 +7,8 @@
       "chanceBasisPoints": 2000,
       "minCount": 1,
       "maxCount": 1,
-      "purpose": "Iron feedstock for the pack's iron-to-steel equipment route.",
-      "sourceAndSink": "Mine-only upper-region encounters; smelt into iron ingots and blast into magistuarmory:steel_ingot for steel weapon recipes."
+      "purpose": "Iron for the first tool and armor upgrades.",
+      "sourceAndSink": "Mine-only upper-region encounters; smelt into iron ingots, or blast into steel where a pack has it."
     },
     {
       "tier": "middle",
@@ -16,8 +16,9 @@
       "chanceBasisPoints": 1000,
       "minCount": 1,
       "maxCount": 1,
-      "purpose": "Silver equipment material for the pack's silver weapon route.",
-      "sourceAndSink": "Mine-only middle-region encounters; smelt into werewolves:silver_ingot for the pack's silver weapon recipes."
+      "purpose": "Silver for silver weapons where Werewolves is installed, otherwise gold.",
+      "sourceAndSink": "Mine-only middle-region encounters; smelt into ingots.",
+      "fallback_item": "minecraft:raw_gold"
     },
     {
       "tier": "chaos",
@@ -25,8 +26,17 @@
       "chanceBasisPoints": 200,
       "minCount": 1,
       "maxCount": 1,
-      "purpose": "Rare input toward diamond equipment; the exact strength of this step is still being balanced in group playtests.",
-      "sourceAndSink": "Mine-only chaos-region encounters; use in the pack's diamond equipment recipes. Existing Diamond Termite shard drops are unchanged and receive no second bonus."
+      "purpose": "Rare input toward diamond equipment.",
+      "sourceAndSink": "Mine-only chaos-region encounters; use in diamond equipment recipes."
+    },
+    {
+      "tier": "nether",
+      "item": "minecraft:ancient_debris",
+      "chanceBasisPoints": 300,
+      "minCount": 1,
+      "maxCount": 1,
+      "purpose": "Rare step toward netherite for those who reach the bottom layer.",
+      "sourceAndSink": "Mine-only nether-region encounters; smelt into netherite scrap."
     }
   ]
 }

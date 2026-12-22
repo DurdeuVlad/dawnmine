@@ -39,6 +39,12 @@ public final class DawnmineConfig {
     private static final ModConfigSpec.ConfigValue<Integer> MINE_REGION_RADIUS_CHUNKS;
     private static final ModConfigSpec.ConfigValue<List<? extends String>> STRUCTURE_SITES;
 
+    private static final ModConfigSpec.ConfigValue<Boolean> AUTO_SETUP;
+    private static final ModConfigSpec.ConfigValue<Boolean> JOIN_HINT;
+    private static final ModConfigSpec.ConfigValue<Boolean> FOREMAN_BOSS;
+    private static final ModConfigSpec.ConfigValue<Boolean> ORE_DISCOVERY;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> ORE_DISCOVERY_EXCLUDED;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -47,6 +53,17 @@ public final class DawnmineConfig {
                         "These values can also be inspected and changed in game with",
                         "'/dawnmine config get' and '/dawnmine config set' (operator level 2+).")
                 .push("lifecycle");
+
+        AUTO_SETUP = builder.comment(
+                        "Create the mine by itself when a world has none yet. Default off: the first",
+                        "setup writes about 16,000 chunks in the background, so an operator starts it with",
+                        "'/dawnmine setup initialize'. Modpacks can ship this file with it turned on, so that",
+                        "players find an open mine without any command.")
+                .define("autoSetup", false);
+
+        JOIN_HINT = builder.comment(
+                        "Tell each player once, when they join and the mine is open, how to get there.")
+                .define("joinHint", true);
 
         RESET_HOUR = builder.comment(
                         "Local hour (0-23) when the shared mine resets each day.",
@@ -101,6 +118,26 @@ public final class DawnmineConfig {
                         "Changes apply when the next run is initialized; they never resize",
                         "the currently active run.")
                 .defineInRange("mineRegionRadiusChunks", 64, REGION_RADIUS_MIN, REGION_RADIUS_MAX);
+
+        FOREMAN_BOSS = builder.comment(
+                        "One boss per run, the Foreman, in a wide cavern of the deepest layer.",
+                        "'/dawnmine status' tells players where. Its loot table is dawnmine:gameplay/foreman.")
+                .define("foremanBoss", true);
+
+        ORE_DISCOVERY = builder.comment(
+                        "Add the ores of other installed mods to the mine by their common tag (c:ores).",
+                        "The tool an ore needs decides its layer: stone or less in the Upper Galleries,",
+                        "iron in the Middle Descent, diamond in the Chaos Depths, and ores that grow in",
+                        "netherrack in the Nether Layer. End ores and ores that need more than a diamond",
+                        "pickaxe are never added. Changes apply after a restart and start a new run.")
+                .define("oreDiscovery", true);
+
+        ORE_DISCOVERY_EXCLUDED = builder.comment(
+                        "Ores that oreDiscovery must leave out: 'modid:block' or 'modid:*'.",
+                        "To place single ores yourself, ship a data pack with",
+                        "data/<any>/ore_catalog/<any>.json in the format of dawnmine's own file.")
+                .defineListAllowEmpty("oreDiscoveryExcluded", List.of(), () -> "modid:block",
+                        o -> o instanceof String s && s.matches("[a-z0-9_.\\-]+:([a-z0-9_/\\-.]+|\\*)"));
 
         STRUCTURE_SITES = builder.comment(
                         "Optional structure integration: 'modid:structure_id=N' entries",
@@ -230,6 +267,43 @@ public final class DawnmineConfig {
 
     public static ModConfigSpec.ConfigValue<Integer> mineRegionRadiusChunksValue() {
         return MINE_REGION_RADIUS_CHUNKS;
+    }
+
+    public static boolean autoSetup() {
+        return AUTO_SETUP.get();
+    }
+
+    public static boolean joinHint() {
+        return JOIN_HINT.get();
+    }
+
+    public static boolean foremanBoss() {
+        return FOREMAN_BOSS.get();
+    }
+
+    /** Readable before the server config is loaded (data packs load first): then the default. */
+    public static boolean oreDiscovery() {
+        return SPEC.isLoaded() ? ORE_DISCOVERY.get() : ORE_DISCOVERY.getDefault();
+    }
+
+    public static List<String> oreDiscoveryExcluded() {
+        return SPEC.isLoaded() ? List.copyOf(ORE_DISCOVERY_EXCLUDED.get()) : List.of();
+    }
+
+    public static ModConfigSpec.ConfigValue<Boolean> autoSetupValue() {
+        return AUTO_SETUP;
+    }
+
+    public static ModConfigSpec.ConfigValue<Boolean> joinHintValue() {
+        return JOIN_HINT;
+    }
+
+    public static ModConfigSpec.ConfigValue<Boolean> foremanBossValue() {
+        return FOREMAN_BOSS;
+    }
+
+    public static ModConfigSpec.ConfigValue<Boolean> oreDiscoveryValue() {
+        return ORE_DISCOVERY;
     }
 
     /** Configured 'modid:structure_id=N' optional site specs. */

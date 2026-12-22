@@ -47,7 +47,8 @@ public final class CaveTerrain {
     /** The landmark plan for a stack with every palette entry resolved once. */
     private record Marks(Landmarks plan, BlockState[] states, com.dwurdy.dawnmine.cave.EncounterSites sites,
                          com.dwurdy.dawnmine.cave.LootSites loot,
-                         com.dwurdy.dawnmine.cave.CheckpointSites checkpoints, BlockState[] checkpointStates) { }
+                         com.dwurdy.dawnmine.cave.CheckpointSites checkpoints, BlockState[] checkpointStates,
+                         com.dwurdy.dawnmine.cave.ForemanLair foreman) { }
 
     private static final java.util.IdentityHashMap<CaveStack, CompletableFuture<Marks>> MARK_PLANS =
             new java.util.IdentityHashMap<>();
@@ -91,7 +92,8 @@ public final class CaveTerrain {
                             checkpoints.palette().get(i), false).blockState();
                 }
                 future.complete(new Marks(plan, states, com.dwurdy.dawnmine.cave.EncounterSites.plan(stack, plan, seed),
-                        com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed), checkpoints, checkpointStates));
+                        com.dwurdy.dawnmine.cave.LootSites.plan(stack, plan, seed), checkpoints, checkpointStates,
+                        com.dwurdy.dawnmine.cave.ForemanLair.plan(stack, checkpoints)));
             } catch (Throwable t) {
                 LOGGER.error("[dawnmine] landmark planning failed for seed {}", seed, t);
                 future.completeExceptionally(t);
@@ -101,6 +103,40 @@ public final class CaveTerrain {
         lastMarks = made;
         lastMarkStack = stack;
         return made;
+    }
+
+    /** Frees every held plan (a stack is tens of MB) once a server has stopped. */
+    public static void clear() {
+        synchronized (CACHE) {
+            CACHE.clear();
+        }
+        synchronized (MARK_PLANS) {
+            MARK_PLANS.clear();
+        }
+        synchronized (ORES) {
+            ORES.clear();
+        }
+        lastMarks = null;
+        lastMarkStack = null;
+    }
+
+    /** The boss's cavern, or null while the run is still being planned or when no cavern is wide enough. */
+    public static com.dwurdy.dawnmine.cave.ForemanLair foremanLairIfReady(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> stackFuture;
+        synchronized (CACHE) {
+            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
+            return null;
+        }
+        CompletableFuture<Marks> marksFuture;
+        synchronized (MARK_PLANS) {
+            marksFuture = MARK_PLANS.get(stackFuture.join());
+        }
+        if (marksFuture == null || !marksFuture.isDone() || marksFuture.isCompletedExceptionally()) {
+            return null;
+        }
+        return marksFuture.join().foreman();
     }
 
     /** Encounter sites of the run, or null while its stack and landmarks are still being planned (never blocks). */
@@ -168,6 +204,11 @@ public final class CaveTerrain {
     /** Loot sites of a stack (blocking: plans on first use), for the census. */
     public static com.dwurdy.dawnmine.cave.LootSites lootSites(CaveStack stack, long seed) {
         return marks(stack, seed).loot();
+    }
+
+    /** Checkpoint stations of a stack (blocking: plans on first use). */
+    public static com.dwurdy.dawnmine.cave.CheckpointSites checkpoints(CaveStack stack, long seed) {
+        return marks(stack, seed).checkpoints();
     }
 
     /** Placed landmarks of a stack, for the census and later systems. */
@@ -272,6 +313,32 @@ public final class CaveTerrain {
                     LOGGER.error("[dawnmine] background cave planning failed", t);
                     return null;
                 });
+    }
+
+    /** True once the caves and landmarks of a seed are planned (or their planning failed, which the caller
+     * then sees); starts the planning in the background when nobody did yet. Until then every chunk of the
+     * mine waits for the plan, so nothing on the server thread may ask for one. */
+    public static boolean plannedOrStarted(long seed, int shellRadiusChunks) {
+        CompletableFuture<CaveStack> stackFuture;
+        synchronized (CACHE) {
+            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+        }
+        if (stackFuture == null) {
+            prepareAsync(seed, shellRadiusChunks);
+            return false;
+        }
+        if (!stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
+            return stackFuture.isDone();
+        }
+        CompletableFuture<Marks> marksFuture;
+        synchronized (MARK_PLANS) {
+            marksFuture = MARK_PLANS.get(stackFuture.join());
+        }
+        if (marksFuture == null) {
+            prepareAsync(seed, shellRadiusChunks);
+            return false;
+        }
+        return marksFuture.isDone();
     }
 
     /** Rock variety for the floor and ceiling surfaces a player actually sees: layer 0 mixes in

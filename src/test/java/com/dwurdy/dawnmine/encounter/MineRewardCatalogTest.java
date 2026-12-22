@@ -28,10 +28,12 @@ class MineRewardCatalogTest {
     @Test
     void bundledRewardsMapEachDepthToBoundedPackProgressionInputs() throws Exception {
         Map<String, MineRewardCatalog.Reward> rewards = bundled();
-        assertEquals(3, rewards.size());
+        assertEquals(4, rewards.size());
         assertEquals(ResourceLocation.parse("minecraft:raw_iron"), rewards.get("upper").itemId());
         assertEquals(2_000, rewards.get("upper").chanceBasisPoints());
         assertEquals(ResourceLocation.parse("werewolves:raw_silver"), rewards.get("middle").itemId());
+        assertEquals(ResourceLocation.parse("minecraft:raw_gold"), rewards.get("middle").withFallback().itemId());
+        assertEquals(ResourceLocation.parse("minecraft:ancient_debris"), rewards.get("nether").itemId());
         assertEquals(1_000, rewards.get("middle").chanceBasisPoints());
         assertEquals(ResourceLocation.parse("minecraft:diamond"), rewards.get("chaos").itemId());
         assertEquals(200, rewards.get("chaos").chanceBasisPoints());

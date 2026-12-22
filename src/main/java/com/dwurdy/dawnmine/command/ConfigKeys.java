@@ -174,7 +174,15 @@ public final class ConfigKeys {
                     Timing.NEXT_RUN, DawnmineConfig.netherrackColumnIntervalValue(), "512"),
             intKey("mineRegionRadiusChunks", "radius of the active mine region in chunk columns",
                     DawnmineConfig.REGION_RADIUS_MIN, DawnmineConfig.REGION_RADIUS_MAX,
-                    Timing.NEXT_RUN, DawnmineConfig.mineRegionRadiusChunksValue(), "64"));
+                    Timing.NEXT_RUN, DawnmineConfig.mineRegionRadiusChunksValue(), "64"),
+            boolKey("autoSetup", "create the mine by itself in a world that has none",
+                    Timing.NEXT_RESTART, DawnmineConfig.autoSetupValue(), "true"),
+            boolKey("joinHint", "tell each player once how to get to the open mine",
+                    Timing.IMMEDIATE, DawnmineConfig.joinHintValue(), "true"),
+            boolKey("foremanBoss", "one boss per run in the deepest layer",
+                    Timing.IMMEDIATE, DawnmineConfig.foremanBossValue(), "true"),
+            boolKey("oreDiscovery", "add the ores of other installed mods by their common tag",
+                    Timing.NEXT_RESTART, DawnmineConfig.oreDiscoveryValue(), "true"));
 
     public static Optional<Key> find(String name) {
         for (Key key : ALL) {

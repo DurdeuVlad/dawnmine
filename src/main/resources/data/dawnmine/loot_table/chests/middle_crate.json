@@ -2,31 +2,176 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 4 },
+      "rolls": {
+        "type": "minecraft:uniform",
+        "min": 2,
+        "max": 4
+      },
       "entries": [
-        { "type": "minecraft:item", "weight": 4, "name": "minecraft:raw_gold",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } ] },
-        { "type": "minecraft:item", "weight": 1, "name": "minecraft:gold_nugget",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 5 } } ] },
-        { "type": "minecraft:item", "weight": 3, "name": "minecraft:redstone",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 5 } } ] },
-        { "type": "minecraft:item", "weight": 3, "name": "minecraft:lapis_lazuli",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 5 } } ] },
-        { "type": "minecraft:item", "weight": 2, "name": "werewolves:raw_silver",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } ] },
-        { "type": "minecraft:item", "weight": 1, "name": "abyssal_decor:raw_seabrass",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } ] },
-        { "type": "minecraft:item", "weight": 1, "name": "jewelry:ruby" },
-        { "type": "minecraft:item", "weight": 1, "name": "jewelry:sapphire" },
-        { "type": "minecraft:item", "weight": 2, "name": "minecraft:torch",
-          "functions": [ { "function": "minecraft:set_count",
-            "count": { "type": "minecraft:uniform", "min": 2, "max": 8 } } ] }
+        {
+          "type": "minecraft:item",
+          "weight": 4,
+          "name": "minecraft:raw_gold",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1,
+                "max": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "minecraft:gold_nugget",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 3,
+          "name": "minecraft:redstone",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 3,
+          "name": "minecraft:lapis_lazuli",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 2,
+          "name": "minecraft:torch",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 8
+              }
+            }
+          ]
+        }
+      ],
+      "name": "main"
+    },
+    {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "werewolves"
+        }
+      ],
+      "name": "dawnmine_werewolves",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "weight": 2,
+          "name": "werewolves:raw_silver",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1,
+                "max": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 8
+        }
+      ]
+    },
+    {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "abyssal_decor"
+        }
+      ],
+      "name": "dawnmine_abyssal_decor",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "abyssal_decor:raw_seabrass",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1,
+                "max": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 7
+        }
+      ]
+    },
+    {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "jewelry"
+        }
+      ],
+      "name": "dawnmine_jewelry",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "jewelry:ruby"
+        },
+        {
+          "type": "minecraft:item",
+          "weight": 1,
+          "name": "jewelry:sapphire"
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 8
+        }
       ]
     }
   ]

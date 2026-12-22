@@ -89,13 +89,34 @@ public final class MineProtectionEvents {
 
         ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(event.getState().getBlock());
         MineRunData data = MineManager.get(level.getServer()).data();
+        // The caves write their veins straight into the chunk, without a record per block. No record is
+        // needed: players cannot place blocks here, so any ore outside the safe zones is the mine's own.
         boolean allowed = OreCatalog.active().entry(blockId).isPresent()
-                && data.isGeneratedMineOre(level, event.getPos(), blockId);
+                && (data.isGeneratedMineOre(level, event.getPos(), blockId)
+                        || !data.isInSafeZone(level, event.getPos()))
+                || isLeftByAnotherMod(event.getState(), blockId);
         if (!allowed) {
             event.setCanceled(true);
             sendDenial(player, Action.BLOCK_BREAK,
                     "Only generated mine ores can be mined here.");
         }
+    }
+
+    /** Players place nothing here, and the mine itself builds with vanilla blocks, so a block entity
+     * of another mod is a grave with somebody's things in it (or part of a mod's structure): it opens. */
+    private static boolean isLeftByAnotherMod(BlockState state, ResourceLocation blockId) {
+        return state.hasBlockEntity() && !blockId.getNamespace().equals("minecraft");
+    }
+
+    /** Tells a player who died in the mine where their things are and how long they stay. */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public void onPlayerDeathInMine(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isMineWorld(player.level())) return;
+        BlockPos pos = player.blockPosition();
+        player.sendSystemMessage(Component.literal("You died in the Dawnmine at " + pos.getX() + " " + pos.getY()
+                + " " + pos.getZ() + ". '/dawnmine enter' takes you back in, and checkpoints bring you closer. "
+                + "Whatever is left there is gone at the next reset, "
+                + com.dwurdy.dawnmine.run.MineDailyReset.get(player.getServer()).nextResetDescription() + "."));
     }
 
     @SubscribeEvent
