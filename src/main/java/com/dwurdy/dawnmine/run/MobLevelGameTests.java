@@ -4,6 +4,7 @@ import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.encounter.MineEncounterCatalog;
 import com.dwurdy.dawnmine.encounter.MineEncounterManager;
 import com.dwurdy.dawnmine.encounter.MobLevelScaling;
+import com.dwurdy.dawnmine.gametest.MockServerPlayers;
 import com.dwurdy.dawnmine.topology.NodeKind;
 import com.dwurdy.dawnmine.topology.TopoNode;
 import com.dwurdy.dawnmine.topology.TopoPos;
@@ -19,10 +20,12 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -42,7 +45,30 @@ public final class MobLevelGameTests {
     private static final ResourceLocation TERMITE_ID = ResourceLocation.parse(
             "born_in_chaos_v1:diamond_termite");
 
+    private static final int PATROL_TEST_HEIGHT = 40;
+
     private MobLevelGameTests() { }
+
+    /** Zombified piglins ignore players in vanilla; as a mine patrol they start the fight. */
+    @GameTest(template = "empty", batch = "m9a_levels", timeoutTicks = 200)
+    public static void patrolsAttackOnSight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos floor = helper.absolutePos(BlockPos.ZERO).above(PATROL_TEST_HEIGHT);
+        for (BlockPos pos : BlockPos.betweenClosed(floor.offset(-2, 0, -2), floor.offset(10, 0, 2))) {
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+        }
+        ServerPlayer player = MockServerPlayers.inLevel(helper, level);
+        player.setGameMode(GameType.SURVIVAL);
+        player.teleportTo(level, floor.getX() + 8.5, floor.getY() + 1, floor.getZ() + 0.5, 0F, 0F);
+        Mob patrol = EntityType.ZOMBIFIED_PIGLIN.create(level);
+        patrol.moveTo(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);
+        MineEncounterManager.attackOnSight(patrol);
+        level.addFreshEntity(patrol);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(patrol.getTarget() == player, "the patrol ignores a player 8 blocks away");
+            patrol.discard();
+        });
+    }
 
     /** Direct presentation/scaling check on vanilla mobs: no pack content or
      * run state needed, so this runs on plain GameTestServer too. */
