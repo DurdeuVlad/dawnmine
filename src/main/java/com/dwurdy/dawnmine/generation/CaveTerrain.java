@@ -277,6 +277,11 @@ public final class CaveTerrain {
         }
     }
 
+    /** The ore veins the caves of a run were carved with. */
+    static OreField oreField(CaveStack stack, long seed) {
+        return ores(stack, seed).field();
+    }
+
     /** The cave stack for a run seed inside a shell of the given radius (cached; planning takes seconds). */
     public static CaveStack stack(long seed, int shellRadiusChunks) {
         String key = seed + ":" + shellRadiusChunks;
