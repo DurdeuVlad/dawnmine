@@ -69,6 +69,10 @@ public final class MineGenerator {
     private static final int PREGEN_WINDOW = 32;
     /** Columns at once while the server itself is short on time. */
     private static final int PREGEN_WINDOW_BUSY = 6;
+    /** Never zero, so chunks that others keep loaded can not stop the preparation. */
+    private static final int PREGEN_WINDOW_SAVING = 2;
+    /** One row of the scan with its generation border takes about 2,600 loaded chunks. */
+    private static final int PREGEN_MAX_LOADED_CHUNKS = 4_000;
     private static final long PREGEN_BUSY_TICK_NANOS = 40_000_000L;
     /** A column that never finishes is skipped after this long, so it cannot keep the mine closed. */
     private static final int PREGEN_COLUMN_TIMEOUT_TICKS = 6_000;
@@ -714,7 +718,7 @@ public final class MineGenerator {
                                 + totalColumns + " columns).");
             }
         }
-        int window = server.getAverageTickTimeNanos() > PREGEN_BUSY_TICK_NANOS ? PREGEN_WINDOW_BUSY : PREGEN_WINDOW;
+        int window = pregenWindow(server.getAverageTickTimeNanos(), mine.getChunkSource().getLoadedChunksCount());
         while (pregenRequests.size() < window) {
             Long packed = pregenPriority.pollFirst();
             if (packed == null) {
@@ -736,6 +740,15 @@ public final class MineGenerator {
                         manager.data().runId(), pregenPlanned.size());
             }
         }
+    }
+
+    /** How many columns may be in flight. A slow disk or a small heap saves finished chunks later than
+     * they are made; without the brake they pile up until the server only collects garbage. */
+    static int pregenWindow(long averageTickNanos, int loadedChunks) {
+        if (loadedChunks > PREGEN_MAX_LOADED_CHUNKS) {
+            return PREGEN_WINDOW_SAVING;
+        }
+        return averageTickNanos > PREGEN_BUSY_TICK_NANOS ? PREGEN_WINDOW_BUSY : PREGEN_WINDOW;
     }
 
     /** Next ungenerated column in the row-major shell scan, or null when the

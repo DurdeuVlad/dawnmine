@@ -26,6 +26,13 @@ public final class CaveWorldGameTests {
     /** Structures may cover a few planned ore blocks, never more than this share. */
     private static final double MIN_ORE_SHARE = 0.9;
 
+    private static final int ROCK_SAMPLE_REACH = 900;
+    private static final int ROCK_SAMPLE_STEP = 150;
+    private static final int ROCK_SAMPLE_MIN_Y = -150;
+    private static final int ROCK_SAMPLE_MAX_Y = 110;
+    /** Structures and the hub are placed after the terrain and cover a few of the sampled columns. */
+    private static final double MIN_SAME_ROCK = 0.98;
+
     private CaveWorldGameTests() { }
 
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
@@ -36,6 +43,36 @@ public final class CaveWorldGameTests {
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
     public static void motherlodesHoldTheirOre(GameTestHelper helper) {
         PreparedFixture.awaitPrepared(helper, CaveWorldGameTests::checkMotherlodes);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 6000, batch = "dawnmine_hub_prepared")
+    public static void aResetRestoresTheRockThatWasGenerated(GameTestHelper helper) {
+        PreparedFixture.awaitPrepared(helper, CaveWorldGameTests::checkResetRock);
+    }
+
+    /** The generator and the daily reset build the rock on two paths; they must agree. */
+    private static void checkResetRock(GameTestHelper helper) {
+        ServerLevel mine = mine(helper);
+        RunSeedNoiseLevelSource generator = (RunSeedNoiseLevelSource) mine.getChunkSource().getGenerator();
+        int same = 0;
+        int all = 0;
+        String firstOther = "";
+        for (int x = -ROCK_SAMPLE_REACH; x <= ROCK_SAMPLE_REACH; x += ROCK_SAMPLE_STEP) {
+            for (int z = -ROCK_SAMPLE_REACH; z <= ROCK_SAMPLE_REACH; z += ROCK_SAMPLE_STEP) {
+                var column = generator.baselineColumn(x, z, mine, mine.getChunkSource().randomState());
+                for (int y = ROCK_SAMPLE_MIN_Y; y <= ROCK_SAMPLE_MAX_Y; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    all++;
+                    if (mine.getBlockState(pos) == column.getBlock(y)) {
+                        same++;
+                    } else if (firstOther.isEmpty()) {
+                        firstOther = pos.toShortString() + " is " + mine.getBlockState(pos)
+                                + ", a reset would make it " + column.getBlock(y);
+                    }
+                }
+            }
+        }
+        helper.assertTrue(same >= all * MIN_SAME_ROCK, same + " of " + all + " blocks match; " + firstOther);
     }
 
     private static void checkWaysDown(GameTestHelper helper) {

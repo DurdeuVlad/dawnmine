@@ -4,6 +4,8 @@ import com.dwurdy.dawnmine.cave.CavePlanner;
 import com.dwurdy.dawnmine.cave.CaveSheet;
 import com.dwurdy.dawnmine.cave.CaveStack;
 import com.dwurdy.dawnmine.cave.Landmarks;
+import com.dwurdy.dawnmine.cave.LayerRock;
+import com.dwurdy.dawnmine.cave.OreRock;
 import com.dwurdy.dawnmine.cave.OreField;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +35,12 @@ public final class CaveTerrain {
     private static final BlockState DIRT = Blocks.DIRT.defaultBlockState();
     private static final BlockState NETHERRACK = Blocks.NETHERRACK.defaultBlockState();
     private static final BlockState BASALT = Blocks.BASALT.defaultBlockState();
+    private static final BlockState STONE = Blocks.STONE.defaultBlockState();
+    private static final BlockState DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState();
+    private static final BlockState TUFF = Blocks.TUFF.defaultBlockState();
+    private static final BlockState COBBLED_DEEPSLATE = Blocks.COBBLED_DEEPSLATE.defaultBlockState();
+    private static final BlockState BLACKSTONE = Blocks.BLACKSTONE.defaultBlockState();
+    private static final BlockState SMOOTH_BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     /** Least-recently-used cache; each value (including a failure) is shared by every waiter. */
     private static final java.util.LinkedHashMap<String, CompletableFuture<CaveStack>> CACHE =
@@ -253,7 +261,7 @@ public final class CaveTerrain {
                         if (o.veinMin() != null) sizeMin = o.veinMin();
                         if (o.veinMax() != null) sizeMax = o.veinMax();
                     }
-                    table.add(new OreField.Ore(blockId, weight, sizeMin, sizeMax));
+                    table.add(new OreField.Ore(inLayerRock(layer, blockId, catalog), weight, sizeMin, sizeMax));
                 }
                 tables.add(table);
                 veinsPerCell[layer] = com.dwurdy.dawnmine.config.DawnmineOverrides.density(tier.id())
@@ -275,6 +283,14 @@ public final class CaveTerrain {
             }
             return made;
         }
+    }
+
+    /** The variant of an ore that fits the rock of a layer: stone ores in the top layer, deepslate ores
+     * in the dark rock of the two layers below. Only variants the catalogue knows can be mined. */
+    private static String inLayerRock(int layer, String blockId, OreCatalog.OreCatalogSnapshot catalog) {
+        String variant = OreRock.variant(layer, blockId);
+        return catalog.entries().containsKey(net.minecraft.resources.ResourceLocation.parse(variant))
+                ? variant : blockId;
     }
 
     /** The ore veins the caves of a run were carved with. */
@@ -384,15 +400,40 @@ public final class CaveTerrain {
                 .setValue(StairBlock.HALF, Half.BOTTOM);
     }
 
+    private static BlockState rockState(LayerRock.Rock rock) {
+        return switch (rock) {
+            case STONE -> STONE;
+            case ANDESITE -> ANDESITE;
+            case GRANITE -> GRANITE;
+            case MOSSY_COBBLESTONE -> MOSSY_COBBLESTONE;
+            case DEEPSLATE -> DEEPSLATE;
+            case TUFF -> TUFF;
+            case COBBLED_DEEPSLATE -> COBBLED_DEEPSLATE;
+            case BLACKSTONE -> BLACKSTONE;
+            case SMOOTH_BASALT -> SMOOTH_BASALT;
+            case BASALT -> BASALT;
+            case NETHERRACK -> NETHERRACK;
+        };
+    }
+
     /** Opens the planned cave cells inside one freshly filled chunk. */
     public static void carve(ChunkAccess chunk, CaveStack stack, long seed) {
         int minX = chunk.getPos().getMinBlockX();
         int minZ = chunk.getPos().getMinBlockZ();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        LayerRock layerRock = new LayerRock(stack, seed);
         for (int dz = 0; dz < 16; dz++) {
             for (int dx = 0; dx < 16; dx++) {
                 int x = minX + dx;
                 int z = minZ + dz;
+                LayerRock.Rock[] rocks = layerRock.column(x, z, chunk.getMinBuildHeight(), chunk.getHeight());
+                for (int i = 0; i < rocks.length; i++) {
+                    // the bedrock shell around the mine is already there and stays
+                    if (rocks[i] != null
+                            && chunk.getBlockState(pos.set(x, chunk.getMinBuildHeight() + i, z)) == STONE) {
+                        chunk.setBlockState(pos, rockState(rocks[i]), false);
+                    }
+                }
                 for (int layer = 0; layer < stack.layers(); layer++) {
                     CaveSheet sheet = stack.sheet(layer);
                     if (!sheet.isOpen(x, z)) {
@@ -489,17 +530,15 @@ public final class CaveTerrain {
         Integer dropperFloor = stack.dropperLandingFloor(x, z);
         List<CaveStack.StairTread> treads = stack.stairTreadsAt(x, z);
         int[] stationYs = marks.checkpoints().columns().get(CaveStack.key(x, z));
-        boolean any = stack.tubeSpans(x, z) != null || oreYs != null || markYs != null || stationYs != null
-                || dropperFloor != null || !treads.isEmpty();
-        for (int layer = 0; layer < stack.layers() && !any; layer++) {
-            any = stack.sheet(layer).isOpen(x, z);
-        }
-        if (!any) {
-            return solid;
-        }
         BlockState[] states = new BlockState[height];
         for (int i = 0; i < height; i++) {
             states[i] = solid.getBlock(minY + i);
+        }
+        LayerRock.Rock[] rocks = new LayerRock(stack, seed).column(x, z, minY, height);
+        for (int i = 0; i < height; i++) {
+            if (rocks[i] != null && states[i] == STONE) {
+                states[i] = rockState(rocks[i]);
+            }
         }
         for (int layer = 0; layer < stack.layers(); layer++) {
             CaveSheet sheet = stack.sheet(layer);
