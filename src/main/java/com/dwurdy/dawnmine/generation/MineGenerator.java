@@ -56,9 +56,6 @@ public final class MineGenerator {
     private static final int OPERATIONS_PER_TICK = 4096;
     private static final long SLICE_BUDGET_NANOS = 5_000_000L;
     private static final int PLAN_CHECK_TICKS = 200;
-    /** Longest wait for unfinished chunks when the server stops. */
-    private static final long STOP_WAIT_NANOS = 30_000_000_000L;
-    private static final long STOP_POLL_NANOS = 100_000L;
     /** How often generated nodes are checked for approaching players. */
     private static final int ENCOUNTER_SCAN_TICKS = 30;
     /** Region columns being generated at once. They are requested with chunk tickets and polled:
@@ -787,33 +784,7 @@ public final class MineGenerator {
             structureWork.finish();
             structureWork = null;
         }
-        finishRequestedChunks();
         releaseChunkRequests();
-    }
-
-    /** Lets the chunks that are being made right now finish before the server closes its worlds. Minecraft
-     * gives chunk work one millisecond per round while it stops; with a few hundred half made
-     * chunks that is used up by looking at them, the work never gets its turn and the server never stops. */
-    private void finishRequestedChunks() {
-        ServerLevel mine = manager.mineLevel();
-        if (mine == null) {
-            return;
-        }
-        Set<Long> unfinished = new HashSet<>(pregenRequests.keySet());
-        unfinished.addAll(heldTickets);
-        long deadline = System.nanoTime() + STOP_WAIT_NANOS;
-        while (System.nanoTime() < deadline) {
-            unfinished.removeIf(packed -> mine.getChunkSource()
-                    .getChunkNow(ChunkPos.getX(packed), ChunkPos.getZ(packed)) != null);
-            if (unfinished.isEmpty()) {
-                return;
-            }
-            if (!mine.getChunkSource().pollTask()) {
-                java.util.concurrent.locks.LockSupport.parkNanos(STOP_POLL_NANOS);
-            }
-        }
-        LOGGER.warn("[dawnmine] {} chunks of the mine were still being made when the server stopped.",
-                unfinished.size());
     }
 
     private void notePreparationComplete(MineRunData data) {

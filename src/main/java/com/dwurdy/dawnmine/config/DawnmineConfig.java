@@ -153,12 +153,8 @@ public final class DawnmineConfig {
                         List.of("minecraft:mineshaft=5",
                                 "valhelsia_structures:deep_spawner_room=2",
                                 "valhelsia_structures:spawner_room=1",
-                                "bettermineshafts:mineshaft=2",
-                                "betterdungeons:zombie_dungeon=1",
                                 "betterdungeons:skeleton_dungeon=1",
-                                "betterdungeons:spider_dungeon=1",
-                                "betterdungeons:small_dungeon=1",
-                                "repurposed_structures:bastion_underground=1"),
+                                "betterdungeons:small_dungeon=2"),
                         () -> "minecraft:mineshaft=1",
                         o -> o instanceof String s
                                 && s.matches("[a-z0-9_.\\-]+:[a-z0-9_/\\-.]+=[0-9]+"));

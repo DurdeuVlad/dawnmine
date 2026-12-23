@@ -204,6 +204,28 @@ public final class CaveWorldGameTests {
         }
     }
 
+    /** Valhelsia Structures scans down for a cave of one to eight blocks and declines the site without one. */
+    @GameTest(template = "empty", batch = "low_cave_view")
+    public static void structuresThatNeedALowCaveAreShownOne(GameTestHelper helper) {
+        ServerLevel mine = mine(helper);
+        RunSeedNoiseLevelSource generator = (RunSeedNoiseLevelSource) mine.getChunkSource().getGenerator();
+        var column = new LowCaveView(generator).getBaseColumn(0, 0, mine,
+                generator.runState(mine.getChunkSource().randomState()));
+        int height = 0;
+        int caves = 0;
+        for (int y = 0; y > mine.getMinBuildHeight(); y--) {
+            if (column.getBlock(y).isAir()) {
+                height++;
+            } else if (height > 0) {
+                helper.assertTrue(height <= 8, "the cave above y " + y + " is " + height + " blocks high");
+                caves++;
+                height = 0;
+            }
+        }
+        helper.assertTrue(caves > 0, "no cave in the column");
+        helper.succeed();
+    }
+
     private static ServerLevel mine(GameTestHelper helper) {
         ServerLevel mine = helper.getLevel().getServer().getLevel(MineManager.MINE_DIMENSION);
         helper.assertTrue(mine != null, "mine dimension not loaded");
