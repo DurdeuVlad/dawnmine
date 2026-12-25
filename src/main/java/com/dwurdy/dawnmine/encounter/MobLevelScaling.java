@@ -1,9 +1,10 @@
 package com.dwurdy.dawnmine.encounter;
 
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -20,12 +21,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  */
 public final class MobLevelScaling {
     public static final String LEVEL_TAG = "dawnmineLevel";
-    public static final ResourceLocation HEALTH_MODIFIER_ID =
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "level_health");
-    public static final ResourceLocation DAMAGE_MODIFIER_ID =
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "level_damage");
-    public static final ResourceLocation SPEED_MODIFIER_ID =
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "level_speed");
+    public static final UUID HEALTH_MODIFIER_ID = modifierId("level_health");
+    public static final UUID DAMAGE_MODIFIER_ID = modifierId("level_damage");
+    public static final UUID SPEED_MODIFIER_ID = modifierId("level_speed");
 
     /** M12b: a real difficulty ramp, not a soft cap - health/damage/speed all scale together. */
     public static final double HEALTH_BAND_3_TO_5 = 0.25;
@@ -43,7 +41,14 @@ public final class MobLevelScaling {
      * replaces the bonus for whichever band a level falls into. */
     public static final String[] BAND_IDS = {"1-2", "3-5", "6-8", "9+"};
 
+    private static final String MODIFIER_NAME = "Dawnmine level";
+
     private MobLevelScaling() { }
+
+    /** Minecraft 1.20.1 names attribute modifiers by UUID: a fixed one per modifier, so none is applied twice. */
+    private static UUID modifierId(String path) {
+        return UUID.nameUUIDFromBytes(("dawnmine:" + path).getBytes(StandardCharsets.UTF_8));
+    }
 
     private static String bandIdFor(int level) {
         if (level <= 2) return BAND_IDS[0];
@@ -70,12 +75,13 @@ public final class MobLevelScaling {
         mob.setHealth(mob.getMaxHealth());
     }
 
-    private static void addModifier(Mob mob, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
-                                     ResourceLocation id, double bonus) {
+    private static void addModifier(Mob mob, net.minecraft.world.entity.ai.attributes.Attribute attribute,
+                                     UUID id, double bonus) {
         if (bonus <= 0.0) return;
         AttributeInstance instance = mob.getAttribute(attribute);
-        if (instance == null || instance.hasModifier(id)) return;
-        instance.addPermanentModifier(new AttributeModifier(id, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        if (instance == null || instance.getModifier(id) != null) return;
+        instance.addPermanentModifier(new AttributeModifier(id, MODIFIER_NAME, bonus,
+                AttributeModifier.Operation.MULTIPLY_BASE));
     }
 
     /** Nametag color per level band: gray (easy) -> yellow -> gold -> red (hardest). */

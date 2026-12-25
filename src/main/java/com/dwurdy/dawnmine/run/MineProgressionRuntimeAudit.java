@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -40,13 +40,13 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class MineProgressionRuntimeAudit {
     private static final String TEMPORARY_WORLD_NAME = "dawnmine-m6-progression-audit";
     private static final ResourceLocation STEEL_PICKAXE =
-            ResourceLocation.parse("overgeared:steel_pickaxe");
+            new ResourceLocation("overgeared:steel_pickaxe");
     private static final ResourceLocation INFECTED_DIAMOND_ORE =
-            ResourceLocation.parse("born_in_chaos_v1:infected_diamond_ore");
+            new ResourceLocation("born_in_chaos_v1:infected_diamond_ore");
     private static final ResourceLocation INFECTED_DEEPSLATE_DIAMOND_ORE =
-            ResourceLocation.parse("born_in_chaos_v1:infected_deepslate_diamond_ore");
+            new ResourceLocation("born_in_chaos_v1:infected_deepslate_diamond_ore");
     private static final ResourceLocation DIAMOND_TERMITE =
-            ResourceLocation.parse("born_in_chaos_v1:diamond_termite");
+            new ResourceLocation("born_in_chaos_v1:diamond_termite");
     private static final BlockPos BANK_POS = new BlockPos(24, 80, 24);
 
     private MineProgressionRuntimeAudit() { }
@@ -217,7 +217,7 @@ public final class MineProgressionRuntimeAudit {
                 new BlockPos(-radius * 16, overworld.getMinBuildHeight(), -radius * 16),
                 new BlockPos(radius * 16 - 1, overworld.getMaxBuildHeight(), radius * 16 - 1)));
         UUID mob = UUID.randomUUID();
-        if (!data.registerMineEntity(mob, ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton"),
+        if (!data.registerMineEntity(mob, new ResourceLocation("born_in_chaos_v1:decrepit_skeleton"),
                 MineManager.MINE_DIMENSION, new BlockPos(8, 64, 8), "encounter:m6_audit:m6", "upper")) {
             failures.add("could not register the reward fixture entity in the audit run");
             return 0;

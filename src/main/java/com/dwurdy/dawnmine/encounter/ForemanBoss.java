@@ -46,11 +46,11 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import org.slf4j.Logger;
 
 /**
@@ -70,8 +70,7 @@ public final class ForemanBoss {
     private static final String SOURCE = "encounter:foreman:lair";
     private static final String REGION = "nether";
     private static final int LEVEL = 12;
-    private static final ResourceKey<LootTable> LOOT = ResourceKey.create(Registries.LOOT_TABLE,
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "gameplay/foreman"));
+    private static final ResourceLocation LOOT = new ResourceLocation("dawnmine", "gameplay/foreman");
 
     static final int WAKE_RADIUS = 28;
     static final int FIGHT_RADIUS = 48;
@@ -98,7 +97,7 @@ public final class ForemanBoss {
     private ForemanBoss() { }
 
     public static void register() {
-        NeoForge.EVENT_BUS.register(new ForemanBoss());
+        MinecraftForge.EVENT_BUS.register(new ForemanBoss());
     }
 
     /** Health for a fight with this many players. */
@@ -171,7 +170,7 @@ public final class ForemanBoss {
         Mob boss = EntityType.WITHER_SKELETON.create(mine);
         if (boss == null) return;
         boss.moveTo(home.x, home.y, home.z, 0, 0);
-        boss.finalizeSpawn(mine, mine.getCurrentDifficultyAt(BlockPos.containing(home)), MobSpawnType.EVENT, null);
+        boss.finalizeSpawn(mine, mine.getCurrentDifficultyAt(BlockPos.containing(home)), MobSpawnType.EVENT, null, null);
         mark(boss, SOURCE);
         boss.getPersistentData().putBoolean(BOSS_TAG, true);
         boss.setCustomName(Component.literal("The Foreman").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
@@ -182,7 +181,6 @@ public final class ForemanBoss {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             boss.setDropChance(slot, 0);
         }
-        set(boss, Attributes.SCALE, 1.6);
         set(boss, Attributes.MAX_HEALTH, SOLO_HEALTH);
         set(boss, Attributes.KNOCKBACK_RESISTANCE, 0.9);
         set(boss, Attributes.FOLLOW_RANGE, FIGHT_RADIUS);
@@ -213,7 +211,7 @@ public final class ForemanBoss {
         mob.getPersistentData().putInt(MobLevelScaling.LEVEL_TAG, LEVEL);
     }
 
-    private static void set(Mob mob, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+    private static void set(Mob mob, net.minecraft.world.entity.ai.attributes.Attribute attribute,
                             double value) {
         AttributeInstance instance = mob.getAttribute(attribute);
         if (instance != null) instance.setBaseValue(value);
@@ -283,7 +281,7 @@ public final class ForemanBoss {
             return;
         }
         mine.sendParticles(ParticleTypes.EXPLOSION, slamCenter.x, slamCenter.y + 0.5, slamCenter.z, 12, 2.5, 0.3, 2.5, 0);
-        mine.playSound(null, BlockPos.containing(slamCenter), SoundEvents.GENERIC_EXPLODE.value(),
+        mine.playSound(null, BlockPos.containing(slamCenter), SoundEvents.GENERIC_EXPLODE,
                 SoundSource.HOSTILE, 1.2F, 0.8F);
         for (ServerPlayer player : fightersNear(mine, slamCenter, SLAM_RADIUS)) {
             if (Math.abs(player.getY() - slamCenter.y) <= 2.5
@@ -308,7 +306,7 @@ public final class ForemanBoss {
                 Mob miner = EntityType.HUSK.create(mine);
                 if (miner == null) return;
                 miner.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
-                miner.finalizeSpawn(mine, mine.getCurrentDifficultyAt(feet), MobSpawnType.EVENT, null);
+                miner.finalizeSpawn(mine, mine.getCurrentDifficultyAt(feet), MobSpawnType.EVENT, null, null);
                 mark(miner, "encounter:foreman:crew");
                 miner.setBaby(false);
                 miner.setCustomName(Component.literal("Night Shift Miner").withStyle(ChatFormatting.YELLOW));
@@ -380,7 +378,7 @@ public final class ForemanBoss {
     private static void reward(ServerLevel mine, ServerPlayer player, Entity boss) {
         LootParams params = new LootParams.Builder(mine).withParameter(LootContextParams.ORIGIN, boss.position())
                 .withParameter(LootContextParams.THIS_ENTITY, player).create(LootContextParamSets.GIFT);
-        for (ItemStack stack : mine.getServer().reloadableRegistries().getLootTable(LOOT).getRandomItems(params)) {
+        for (ItemStack stack : mine.getServer().getLootData().getLootTable(LOOT).getRandomItems(params)) {
             if (!player.isAlive() || !player.getInventory().add(stack)) {
                 player.drop(stack, false);
             }

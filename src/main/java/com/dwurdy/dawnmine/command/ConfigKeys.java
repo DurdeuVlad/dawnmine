@@ -4,7 +4,7 @@ import com.dwurdy.dawnmine.config.DawnmineConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
  * Registry of config keys exposed through {@code /dawnmine config}.
@@ -48,7 +48,7 @@ public final class ConfigKeys {
     }
 
     private static Key intKey(String name, String doc, int min, int max, Timing timing,
-            ModConfigSpec.ConfigValue<Integer> backing, String example) {
+            ForgeConfigSpec.ConfigValue<Integer> backing, String example) {
         return new Key(name, doc, "an integer between " + min + " and " + max, example, timing) {
             @Override public String get() { return String.valueOf(backing.get()); }
             @Override public Optional<String> set(String raw) {
@@ -69,7 +69,7 @@ public final class ConfigKeys {
     }
 
     private static Key boolKey(String name, String doc, Timing timing,
-            ModConfigSpec.ConfigValue<Boolean> backing, String example) {
+            ForgeConfigSpec.ConfigValue<Boolean> backing, String example) {
         return new Key(name, doc, "true or false", example, timing) {
             @Override public String get() { return String.valueOf(backing.get()); }
             @Override public Optional<String> set(String raw) {
@@ -85,7 +85,7 @@ public final class ConfigKeys {
     }
 
     private static Key intListKey(String name, String doc, int min, int max, int maxCount,
-            Timing timing, ModConfigSpec.ConfigValue<List<? extends Integer>> backing, String example) {
+            Timing timing, ForgeConfigSpec.ConfigValue<List<? extends Integer>> backing, String example) {
         return new Key(name, doc, "a comma-separated list of up to " + maxCount
                 + " integers, each between " + min + " and " + max
                 + " (an empty list disables)", example, timing) {
@@ -139,7 +139,7 @@ public final class ConfigKeys {
     }
 
     private static Key timeZoneKey(String name, String doc, Timing timing,
-            ModConfigSpec.ConfigValue<String> backing, String example) {
+            ForgeConfigSpec.ConfigValue<String> backing, String example) {
         return new Key(name, doc, "an IANA time zone like Europe/Bucharest, or 'server'", example, timing) {
             @Override public String get() { return backing.get(); }
             @Override public Optional<String> set(String raw) {

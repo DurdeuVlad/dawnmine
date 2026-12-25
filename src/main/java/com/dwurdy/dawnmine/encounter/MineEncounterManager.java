@@ -32,12 +32,12 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import org.slf4j.Logger;
 
 /** Run-owned encounter spawning, entity provenance, population caps, and cleanup. */
@@ -51,7 +51,7 @@ public final class MineEncounterManager {
     private static final String ORIGIN_X_TAG = "dawnmineOriginX";
     private static final String ORIGIN_Y_TAG = "dawnmineOriginY";
     private static final String ORIGIN_Z_TAG = "dawnmineOriginZ";
-    private static final ResourceLocation NATIVE_TERMITE_ID = ResourceLocation.parse(
+    private static final ResourceLocation NATIVE_TERMITE_ID = new ResourceLocation(
             "born_in_chaos_v1:diamond_termite");
     private static final int MAX_SPAWN_DISTANCE_FROM_PLAYER_SQUARED = 14 * 14;
     private static boolean registered;
@@ -60,7 +60,7 @@ public final class MineEncounterManager {
 
     public static synchronized void register() {
         if (!registered) {
-            NeoForge.EVENT_BUS.register(new MineEncounterManager());
+            MinecraftForge.EVENT_BUS.register(new MineEncounterManager());
             registered = true;
         }
     }
@@ -156,7 +156,7 @@ public final class MineEncounterManager {
             }
             mob.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
                     stableYaw(data.seed(), siteId, i), 0.0F);
-            mob.finalizeSpawn(mine, mine.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
+            mob.finalizeSpawn(mine, mine.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null, null);
             mob.setPersistenceRequired();
             mob.getPersistentData().putString(RUN_TAG, data.runId());
             mob.getPersistentData().putString(SOURCE_TAG, "encounter:" + composition.id() + ":" + siteId);

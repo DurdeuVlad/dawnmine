@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.dispatch;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import com.mojang.logging.LogUtils;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.gametest.MockServerPlayers;
@@ -11,7 +12,6 @@ import com.dwurdy.dawnmine.run.OwnedVolume;
 import com.dwurdy.dawnmine.topology.HubLayout;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -24,8 +24,8 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
 
 /** Dedicated-server checks for registry-aware item persistence and menu transfer behavior. */
@@ -40,27 +40,26 @@ public final class DispatchGameTests {
 
     @GameTest(template = "empty")
     public static void itemOfARemovedModIsKeptUntilItsModReturns(GameTestHelper helper) {
-        var registries = helper.getLevel().registryAccess();
         UUID owner = UUID.randomUUID();
         CompoundTag saved = locker(owner, lockerSlot(0, "minecraft:diamond"), lockerSlot(3, "gonemod:gem"));
 
-        DispatchData loaded = DispatchData.load(saved, registries);
+        DispatchData loaded = DispatchData.load(saved);
         helper.assertTrue(loaded.isAvailable(), "one unknown item closed every locker");
-        helper.assertValueEqual(loaded.unreadableCount(owner), 1, "kept stacks");
+        GameTestValues.assertValueEqual(helper, loaded.unreadableCount(owner), 1, "kept stacks");
         helper.assertTrue(loaded.contents(owner).get(0).is(Items.DIAMOND), "the readable item was lost");
         helper.assertTrue(loaded.contents(owner).get(3).isEmpty(), "the unknown item became something else");
 
-        CompoundTag again = loaded.save(new CompoundTag(), registries);
-        DispatchData reloaded = DispatchData.load(again, registries);
-        helper.assertValueEqual(reloaded.unreadableCount(owner), 1, "kept stacks after a second save");
-        helper.assertTrue(again.equals(reloaded.save(new CompoundTag(), registries)), "a second save changed the locker");
+        CompoundTag again = loaded.save(new CompoundTag());
+        DispatchData reloaded = DispatchData.load(again);
+        GameTestValues.assertValueEqual(helper, reloaded.unreadableCount(owner), 1, "kept stacks after a second save");
+        helper.assertTrue(again.equals(reloaded.save(new CompoundTag())), "a second save changed the locker");
 
         // The mod is back, stood in for by a vanilla id: the stack returns to its own slot.
         CompoundTag restored = again.copy();
         restored.getList("players", 10).getCompound(0).getList("unreadable", 10).getCompound(0)
                 .getCompound("item").putString("id", "minecraft:emerald");
-        DispatchData back = DispatchData.load(restored, registries);
-        helper.assertValueEqual(back.unreadableCount(owner), 0, "kept stacks once the mod is back");
+        DispatchData back = DispatchData.load(restored);
+        GameTestValues.assertValueEqual(helper, back.unreadableCount(owner), 0, "kept stacks once the mod is back");
         helper.assertTrue(back.contents(owner).get(3).is(Items.EMERALD), "the stack did not return to its slot");
         helper.succeed();
     }
@@ -100,10 +99,10 @@ public final class DispatchGameTests {
         MineManager mineManager = MineManager.get(server);
         ServerLevel mine = mineManager.mineLevel();
         MineRunData run = mineManager.data();
-        CompoundTag snapshot = MineRunDataTestSupport.snapshot(run, server.registryAccess());
+        CompoundTag snapshot = MineRunDataTestSupport.snapshot(run);
         ServerPlayer player = MockServerPlayers.inLevel(helper, server.overworld());
         ItemStack expected = new ItemStack(Items.DIAMOND, 5);
-        expected.set(DataComponents.CUSTOM_NAME, Component.literal("dawnmine-test-" + player.getUUID()));
+        expected.setHoverName(Component.literal("dawnmine-test-" + player.getUUID()));
         try {
             helper.assertTrue(mineManager.enter(player).ok(), "could not enter the prepared hub");
             var console = HubLayout.DISPATCH_CONSOLE;
@@ -116,7 +115,7 @@ public final class DispatchGameTests {
             var menu = player.containerMenu;
             menu.getSlot(0).set(expected.copy());
             menu.setCarried(menu.getSlot(0).remove(5));
-            helper.assertValueEqual(mineManager.leave(player), MineManager.LeaveResult.LEFT,
+            GameTestValues.assertValueEqual(helper, mineManager.leave(player), MineManager.LeaveResult.LEFT,
                     "leave failed with a full inventory");
             helper.assertTrue(player.serverLevel() == server.overworld(), "player did not reach the surface");
             helper.assertTrue(player.containerMenu == player.inventoryMenu, "travel left the locker menu open");
@@ -126,11 +125,11 @@ public final class DispatchGameTests {
                     "withdrawn cursor stack was duplicated in the menu");
             var surfaceDrops = server.overworld().getEntitiesOfClass(ItemEntity.class,
                     player.getBoundingBox().inflate(8),
-                    item -> ItemStack.isSameItemSameComponents(item.getItem(), expected));
+                    item -> ItemStack.isSameItemSameTags(item.getItem(), expected));
             BlockPos hub = new BlockPos(console.x(), console.y(), console.z());
             var mineDrops = mine.getEntitiesOfClass(ItemEntity.class,
                     new net.minecraft.world.phys.AABB(hub).inflate(8),
-                    item -> ItemStack.isSameItemSameComponents(item.getItem(), expected));
+                    item -> ItemStack.isSameItemSameTags(item.getItem(), expected));
             if (!(surfaceDrops.size() == 1 && surfaceDrops.get(0).getItem().getCount() == 5)) {
                 // Bounded diagnostics: where did the stack go, and does the pack
                 // let the vanilla toss path spawn entities at all right now?
@@ -152,7 +151,7 @@ public final class DispatchGameTests {
                 for (ServerLevel level : new ServerLevel[] {mine, server.overworld()}) {
                     for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class,
                             player.getBoundingBox().inflate(6),
-                            drop -> ItemStack.isSameItemSameComponents(drop.getItem(), expected))) {
+                            drop -> ItemStack.isSameItemSameTags(drop.getItem(), expected))) {
                         item.discard();
                     }
                 }
@@ -161,7 +160,7 @@ public final class DispatchGameTests {
                 player.getInventory().clearContent();
                 server.getPlayerList().remove(player);
             } finally {
-                MineRunDataTestSupport.restore(run, snapshot, server.registryAccess());
+                MineRunDataTestSupport.restore(run, snapshot);
             }
         }
         helper.succeed();
@@ -185,9 +184,9 @@ public final class DispatchGameTests {
         DispatchData dispatch = new DispatchData();
         UUID owner = UUID.randomUUID();
         new DispatchContainer(dispatch, owner).setItem(17, new ItemStack(Items.DIAMOND, 23));
-        CompoundTag saved = dispatch.save(new CompoundTag(), helper.getLevel().registryAccess());
+        CompoundTag saved = dispatch.save(new CompoundTag());
         saved.remove("schema"); // schema-less v0 lockers are upgraded without changing item contents
-        DispatchData reloaded = DispatchData.load(saved, helper.getLevel().registryAccess());
+        DispatchData reloaded = DispatchData.load(saved);
 
         ItemStack restored = reloaded.contents(owner).get(17);
         helper.assertTrue(reloaded.isAvailable(), "valid Dispatch data failed to load");
@@ -202,8 +201,8 @@ public final class DispatchGameTests {
         DispatchData dispatch = new DispatchData();
         UUID owner = UUID.randomUUID();
         new DispatchContainer(dispatch, owner).setItem(9, new ItemStack(Items.NETHERITE_SWORD, 5));
-        CompoundTag saved = dispatch.save(new CompoundTag(), helper.getLevel().registryAccess());
-        DispatchData reloaded = DispatchData.load(saved, helper.getLevel().registryAccess());
+        CompoundTag saved = dispatch.save(new CompoundTag());
+        DispatchData reloaded = DispatchData.load(saved);
 
         helper.assertTrue(reloaded.isAvailable(), "overstacked stack bricked the locker loader");
         ItemStack restored = reloaded.contents(owner).get(9);
@@ -227,7 +226,7 @@ public final class DispatchGameTests {
         players.add(player);
         malformed.put("players", players);
 
-        DispatchData loaded = DispatchData.load(malformed, helper.getLevel().registryAccess());
+        DispatchData loaded = DispatchData.load(malformed);
         helper.assertFalse(loaded.isAvailable(), "slot-less item entry was silently relocated to slot 0");
         helper.succeed();
     }
@@ -248,9 +247,9 @@ public final class DispatchGameTests {
         players.add(player);
         malformed.put("players", players);
 
-        DispatchData loaded = DispatchData.load(malformed, helper.getLevel().registryAccess());
+        DispatchData loaded = DispatchData.load(malformed);
         helper.assertFalse(loaded.isAvailable(), "out-of-bounds slot data was accepted");
-        helper.assertTrue(malformed.equals(loaded.save(new CompoundTag(), helper.getLevel().registryAccess())),
+        helper.assertTrue(malformed.equals(loaded.save(new CompoundTag())),
                 "malformed locker data was not preserved verbatim");
         helper.succeed();
     }
@@ -318,7 +317,7 @@ public final class DispatchGameTests {
         ServerLevel level = helper.getLevel();
         DispatchManager manager = DispatchManager.get(level.getServer());
         MineRunData run = MineManager.get(level.getServer()).data();
-        var originalRun = MineRunDataTestSupport.snapshot(run, level.registryAccess());
+        var originalRun = MineRunDataTestSupport.snapshot(run);
         ServerLevel mine = MineManager.get(level.getServer()).mineLevel();
         DispatchData data = manager.data();
         ServerPlayer player = null;
@@ -412,7 +411,7 @@ public final class DispatchGameTests {
                     player.connection.disconnect(Component.literal("dispatch depot test cleanup"));
                 }
             }
-            MineRunDataTestSupport.restore(run, originalRun, level.registryAccess());
+            MineRunDataTestSupport.restore(run, originalRun);
         }
         helper.succeed();
     }

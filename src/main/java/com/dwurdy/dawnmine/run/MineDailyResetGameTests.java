@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.run;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import com.mojang.logging.LogUtils;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.dispatch.DispatchManager;
@@ -31,10 +32,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Server-side M7 daily-reset transaction tests. The scheduler is driven
@@ -64,7 +65,7 @@ public final class MineDailyResetGameTests {
         var server = helper.getLevel().getServer();
         MineManager manager = MineManager.get(server);
         MineRunData data = manager.data();
-        CompoundTag snapshot = MineRunDataTestSupport.snapshot(data, server.registryAccess());
+        CompoundTag snapshot = MineRunDataTestSupport.snapshot(data);
         ServerLevel mine = manager.mineLevel();
         ServerPlayer player = MockServerPlayers.inLevel(helper, server.overworld());
         BlockPos marker = new BlockPos(HubLayout.INTERIOR_HALF - 1, HubLayout.FEET_Y,
@@ -76,14 +77,14 @@ public final class MineDailyResetGameTests {
             }
         };
         Runnable cleanup = () -> {
-            NeoForge.EVENT_BUS.unregister(veto);
+            MinecraftForge.EVENT_BUS.unregister(veto);
             try {
                 player.containerMenu.setCarried(ItemStack.EMPTY);
                 player.closeContainer();
                 player.getInventory().clearContent();
                 server.getPlayerList().remove(player);
             } finally {
-                MineRunDataTestSupport.restore(data, snapshot, server.registryAccess());
+                MineRunDataTestSupport.restore(data, snapshot);
                 mine.setBlockAndUpdate(marker, originalMarker);
             }
         };
@@ -102,15 +103,15 @@ public final class MineDailyResetGameTests {
             MineRunData.ReturnPoint returnPoint = data.returnPoint(player.getUUID());
             helper.assertTrue(returnPoint != null, "entry did not record the return point");
             mine.setBlockAndUpdate(marker, Blocks.STONE_BRICKS.defaultBlockState());
-            NeoForge.EVENT_BUS.addListener(veto);
-            helper.assertValueEqual(manager.leave(player), MineManager.LeaveResult.FAILED,
+            MinecraftForge.EVENT_BUS.addListener(veto);
+            GameTestValues.assertValueEqual(helper, manager.leave(player), MineManager.LeaveResult.FAILED,
                     "cancelled dimension travel falsely reported a successful leave");
             helper.assertTrue(player.serverLevel() == mine && player.containerMenu == menu,
                     "cancelled leave changed the level or closed the menu");
-            helper.assertValueEqual(data.returnPoint(player.getUUID()), returnPoint,
+            GameTestValues.assertValueEqual(helper, data.returnPoint(player.getUUID()), returnPoint,
                     "cancelled leave discarded the return point");
             MineDailyReset reset = MineDailyReset.get(server);
-            helper.assertValueEqual(reset.requestManualReset(), MineDailyReset.RequestResult.STARTED,
+            GameTestValues.assertValueEqual(helper, reset.requestManualReset(), MineDailyReset.RequestResult.STARTED,
                     "reset did not start");
             reset.tick();
             helper.assertTrue(data.resetAttempts() > 0 && data.resetCursor() == 0,
@@ -127,7 +128,7 @@ public final class MineDailyResetGameTests {
                     helper.assertTrue(data.resetCursor() == 0
                                     && mine.getBlockState(marker).is(Blocks.STONE_BRICKS),
                             "cleanup mutated terrain before evacuation succeeded");
-                    helper.assertValueEqual(data.returnPoint(player.getUUID()), returnPoint,
+                    GameTestValues.assertValueEqual(helper, data.returnPoint(player.getUUID()), returnPoint,
                             "reset discarded the blocked player's return point");
                     int outsideX = data.ownedVolumes().stream()
                             .mapToInt(volume -> volume.max().getX()).max().orElseThrow() + 32;
@@ -217,20 +218,20 @@ public final class MineDailyResetGameTests {
             // Just before the scheduled time: warnings may fly but no reset.
             reset.evaluate(occurrence(TEST_DAY).minusMinutes(1));
             helper.assertFalse(data.resetInProgress(), "reset started before its occurrence");
-            helper.assertValueEqual(data.status(), RunStatus.READY, "entry locked early");
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.READY, "entry locked early");
 
             // Exactly at the scheduled time the transaction opens: entry is
             // locked, the phase is CLEANING, and the occurrence is recorded.
             reset.evaluate(occurrence(TEST_DAY));
             helper.assertTrue(data.resetInProgress(), "scheduled reset did not start at 06:00");
-            helper.assertValueEqual(data.resetPhase(), ResetPhase.CLEANING, "wrong reset phase");
-            helper.assertValueEqual(data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+            GameTestValues.assertValueEqual(helper, data.resetPhase(), ResetPhase.CLEANING, "wrong reset phase");
+            GameTestValues.assertValueEqual(helper, data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                     "reset recorded the wrong occurrence");
-            helper.assertValueEqual(data.status(), RunStatus.RESETTING,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.RESETTING,
                     "entry stayed open during reset");
 
             MineManager.EnterOutcome denied = manager.enter(fakePlayer(helper));
-            helper.assertValueEqual(denied.result(), MineManager.EnterResult.NOT_READY,
+            GameTestValues.assertValueEqual(helper, denied.result(), MineManager.EnterResult.NOT_READY,
                     "entry allowed while the reset owns the mine");
             helper.assertTrue(denied.detail().contains("resetting"),
                     "entry denial did not explain the reset; got: " + denied.detail());
@@ -239,14 +240,14 @@ public final class MineDailyResetGameTests {
             // still lock entry; the phase, not only the status, owns the mine.
             data.markStatus(RunStatus.READY);
             MineManager.EnterOutcome stillDenied = manager.enter(fakePlayer(helper));
-            helper.assertValueEqual(stillDenied.result(), MineManager.EnterResult.NOT_READY,
+            GameTestValues.assertValueEqual(helper, stillDenied.result(), MineManager.EnterResult.NOT_READY,
                     "entry admitted while a reset phase was still in flight");
             data.markStatus(RunStatus.RESETTING);
 
             // Later evaluations never open a second transaction for the same
             // occurrence while the first is in flight.
             reset.evaluate(occurrence(TEST_DAY).plusHours(3));
-            helper.assertValueEqual(data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+            GameTestValues.assertValueEqual(helper, data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                     "a second reset transaction was opened for one occurrence");
         } finally {
             prior.restore(data);
@@ -274,7 +275,7 @@ public final class MineDailyResetGameTests {
             reset.evaluate(noon, 9, 0);
             helper.assertFalse(data.resetInProgress(),
                     "moving the reset to an hour that already passed reset immediately, unwarned");
-            helper.assertValueEqual(data.lastResetDue(),
+            GameTestValues.assertValueEqual(helper, data.lastResetDue(),
                     ResetSchedule.key(ZonedDateTime.of(TEST_DAY, LocalTime.of(9, 0), zone)),
                     "the passed occurrence was not consumed");
 
@@ -311,7 +312,7 @@ public final class MineDailyResetGameTests {
             reset.evaluate(now);
 
             helper.assertTrue(data.resetInProgress(), "downtime catch-up did not start a reset");
-            helper.assertValueEqual(data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+            GameTestValues.assertValueEqual(helper, data.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                     "catch-up picked anything but the most recent occurrence");
 
             // Once the transaction completes, re-evaluating the same window
@@ -320,7 +321,7 @@ public final class MineDailyResetGameTests {
             data.markStatus(RunStatus.READY);
             reset.evaluate(now.plusMinutes(30));
             helper.assertFalse(data.resetInProgress(), "a completed occurrence reset twice");
-            helper.assertValueEqual(data.lastResetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+            GameTestValues.assertValueEqual(helper, data.lastResetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                     "completed occurrence was not recorded as consumed");
         } finally {
             prior.restore(data);
@@ -342,9 +343,9 @@ public final class MineDailyResetGameTests {
             reset.evaluate(occurrence(TEST_DAY).plusHours(1));
 
             helper.assertFalse(data.resetInProgress(), "a reset ran with no run to reset");
-            helper.assertValueEqual(data.status(), RunStatus.UNINITIALIZED,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.UNINITIALIZED,
                     "evaluating reset state changed an uninitialized run");
-            helper.assertValueEqual(data.lastResetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+            GameTestValues.assertValueEqual(helper, data.lastResetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                     "the occurrence was not consumed for later initialization");
         } finally {
             prior.restore(data);
@@ -366,17 +367,16 @@ public final class MineDailyResetGameTests {
         data.setResetCursor(41);
 
         MineRunData reloaded = MineRunData.load(
-                data.save(new CompoundTag(), level.registryAccess()),
-                level.registryAccess());
+                data.save(new CompoundTag()));
 
         helper.assertTrue(reloaded.resetInProgress(), "restart lost the in-flight reset");
-        helper.assertValueEqual(reloaded.resetPhase(), ResetPhase.CLEANING,
+        GameTestValues.assertValueEqual(helper, reloaded.resetPhase(), ResetPhase.CLEANING,
                 "restart did not resume the CLEANING phase");
-        helper.assertValueEqual(reloaded.resetCursor(), 41,
+        GameTestValues.assertValueEqual(helper, reloaded.resetCursor(), 41,
                 "restart did not resume at the persisted column cursor");
-        helper.assertValueEqual(reloaded.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
+        GameTestValues.assertValueEqual(helper, reloaded.resetDue(), ResetSchedule.key(occurrence(TEST_DAY)),
                 "restart forgot which occurrence was being reset");
-        helper.assertValueEqual(reloaded.status(), RunStatus.RESETTING,
+        GameTestValues.assertValueEqual(helper, reloaded.status(), RunStatus.RESETTING,
                 "restart unlocked entry during an unfinished cleanup; lastError="
                         + reloaded.lastError());
         helper.succeed();
@@ -393,9 +393,9 @@ public final class MineDailyResetGameTests {
             data.completeDailyReset("");
             data.markStatus(RunStatus.READY);
 
-            helper.assertValueEqual(reset.requestManualReset(), MineDailyReset.RequestResult.STARTED,
+            GameTestValues.assertValueEqual(helper, reset.requestManualReset(), MineDailyReset.RequestResult.STARTED,
                     "operator reset did not start");
-            helper.assertValueEqual(reset.requestManualReset(), MineDailyReset.RequestResult.ALREADY_RUNNING,
+            GameTestValues.assertValueEqual(helper, reset.requestManualReset(), MineDailyReset.RequestResult.ALREADY_RUNNING,
                     "a second reset ran alongside the first");
             helper.assertTrue(reset.retryReset(), "re-arming a live reset failed");
 
@@ -436,12 +436,12 @@ public final class MineDailyResetGameTests {
             // drive ticks while FAILED with max attempts leave the state
             // untouched until '/dawnmine reset retry' clears the attempts.
             reset.tick();
-            helper.assertValueEqual(data.status(), RunStatus.FAILED,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.FAILED,
                     "a halted reset silently resumed");
             helper.assertTrue(data.resetInProgress(), "halt lost the transaction entirely");
 
             helper.assertTrue(reset.retryReset(), "staff re-arm was refused");
-            helper.assertValueEqual(data.resetAttempts(), 0, "re-arm did not reset attempts");
+            GameTestValues.assertValueEqual(helper, data.resetAttempts(), 0, "re-arm did not reset attempts");
         } finally {
             prior.restore(data);
         }
@@ -467,7 +467,7 @@ public final class MineDailyResetGameTests {
         try {
             RecordingSource ok = new RecordingSource();
             run(level, 2, "dawnmine config set resetWarningMinutes 10,2", ok);
-            helper.assertValueEqual(DawnmineConfig.resetWarningMinutes(), List.of(10, 2),
+            GameTestValues.assertValueEqual(helper, DawnmineConfig.resetWarningMinutes(), List.of(10, 2),
                     "valid warning list did not persist");
         } finally {
             DawnmineConfig.resetWarningMinutesValue().set(before);
@@ -541,10 +541,10 @@ public final class MineDailyResetGameTests {
         String oldRunId = data.runId();
         long oldSeed = data.seed();
         try {
-            helper.assertValueEqual(reset.requestManualReset(),
+            GameTestValues.assertValueEqual(helper, reset.requestManualReset(),
                     MineDailyReset.RequestResult.STARTED, "live reset did not start");
             MineManager.EnterOutcome denied = manager.enter(fakePlayer(helper));
-            helper.assertValueEqual(denied.result(), MineManager.EnterResult.NOT_READY,
+            GameTestValues.assertValueEqual(helper, denied.result(), MineManager.EnterResult.NOT_READY,
                     "entry allowed while the reset owned the mine");
             helper.assertTrue(denied.detail().contains("resetting"),
                     "entry denial did not explain the reset; got: " + denied.detail());
@@ -561,7 +561,7 @@ public final class MineDailyResetGameTests {
                             + " phase=" + data.resetPhase() + " cursor=" + data.resetCursor()
                             + " attempts=" + data.resetAttempts());
             // Exactly one new shared run with a new seed.
-            helper.assertValueEqual(data.status(), RunStatus.READY,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.READY,
                     "new run is not READY after the reset");
             helper.assertFalse(data.runId().equals(oldRunId),
                     "reset reused the old run id " + oldRunId);
@@ -569,7 +569,7 @@ public final class MineDailyResetGameTests {
             // The occupant is outside the mine with carried items intact.
             helper.assertFalse(occupant.level().dimension().equals(MineManager.MINE_DIMENSION),
                     "occupant was not evacuated from the resetting mine");
-            helper.assertValueEqual(occupant.getInventory().countItem(Items.DIAMOND), 7,
+            GameTestValues.assertValueEqual(helper, occupant.getInventory().countItem(Items.DIAMOND), 7,
                     "carried inventory changed during the reset");
             // Owned terrain restored to the new run's rock; the chest and
             // its block entity are gone, as are the hostile and the drop.
@@ -617,7 +617,7 @@ public final class MineDailyResetGameTests {
         try {
             player.teleportTo(mine, HubLayout.INTERIOR_HALF - 1.5, HubLayout.FEET_Y, 0.5, 0.0F, 0.0F);
             player.mainSupportingBlockPos = java.util.Optional.of(player.blockPosition().below());
-            helper.assertValueEqual(manager.leave(player), MineManager.LeaveResult.LEFT, "leaving the mine");
+            GameTestValues.assertValueEqual(helper, manager.leave(player), MineManager.LeaveResult.LEFT, "leaving the mine");
             helper.assertTrue(player.mainSupportingBlockPos.isEmpty(), "the block from the mine is still remembered");
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
@@ -697,7 +697,7 @@ public final class MineDailyResetGameTests {
             manager.evacuateUnsafeMineLogin(player);
             helper.assertFalse(player.level().dimension().equals(MineManager.MINE_DIMENSION),
                     "entombed returning player stayed inside the mine");
-            helper.assertValueEqual(player.getInventory().countItem(Items.DIAMOND), 3,
+            GameTestValues.assertValueEqual(helper, player.getInventory().countItem(Items.DIAMOND), 3,
                     "carried inventory changed during login evacuation");
         } finally {
             prior.restore(data);

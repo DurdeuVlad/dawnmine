@@ -4,8 +4,8 @@ import com.dwurdy.dawnmine.generation.SpawnStructure;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Behavioral coverage for {@link SpawnStructure}: no shipped structure
  * means no-op, never a crash, on a server that never saved one. */

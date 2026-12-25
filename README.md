@@ -1,12 +1,14 @@
 # Dawnmine
 
-A standalone server-side NeoForge mod that gives every player on the server **one shared mine, fresh each dawn**.
+> This branch, `ver/1.20.1`, is Dawnmine for **Minecraft 1.20.1 on Forge**. The NeoForge 1.21.1 version is on [`main`](https://github.com/DurdeuVlad/dawnmine).
+
+A standalone server-side Forge mod that gives every player on the server **one shared mine, fresh each dawn**.
 
 The mine is a large procedurally generated expedition inside its own dimension (`dawnmine:mine`), enclosed in a bedrock shell. All online players share the same daily run: they explore caverns and mineshafts, mine the pack's ores, fight mobs that get stronger with depth, and choose when to bank or push deeper. Checkpoints provide safe travel and private persistent **Foreman's Dispatch** storage.
 
 - **Shared run, one seed.** Everyone descends the same mine; it is fully prepared before the first player enters, without lagging the server.
 - **Deeper is richer and deadlier.** Four layers: Upper Galleries, Middle Descent, Chaos Depths, Nether Layer.
-- **Your pack's ores.** Vanilla ores plus the ores of every installed mod that uses the `c:ores` tags, layered by the pickaxe they need.
+- **Your pack's ores.** Vanilla ores plus the ores of every installed mod that uses the `forge:ores` tags, layered by the pickaxe they need.
 - **The Foreman.** One boss per run in the deepest layer, scaled to the group, with loot for everyone who fought.
 - **Daily 06:00 reset.** Configurable time and time zone, warnings, entry lock, evacuation with inventories, then exactly one new run.
 - **Fair play enforced server-side.** No PvP in the mine, no fights in safe zones, only generated ores can be broken.
@@ -14,7 +16,7 @@ The mine is a large procedurally generated expedition inside its own dimension (
 
 ## Requirements
 
-- Minecraft **1.21.1**, NeoForge **21.1**, Java **21**. No other mods.
+- Minecraft **1.20.1**, Forge **47.1.10** or newer (or NeoForge 47.1), Java **17**. No other mods.
 - Needed on the server only. Clients need no install; for single player, put it in your own `mods/` folder.
 
 ## Install
@@ -23,17 +25,17 @@ The mine is a large procedurally generated expedition inside its own dimension (
 2. Run **`/dawnmine setup guide`** in game or in the console. It marks each step `[done]`, `[next]` or `[todo]` and names the exact command. The short path is `/dawnmine setup initialize`. The host of a single-player world can run it without cheats.
 3. The first mine builds in the background for about 10 to 20 minutes. Everyone is told when it opens.
 
-Modpacks can ship `config/dawnmine-server.toml` with `autoSetup = true`; every new world then gets its mine without a command.
+Modpacks can ship `defaultconfigs/dawnmine-server.toml` with `autoSetup = true`; every new world then gets its mine without a command.
 
 Players use `/dawnmine enter`, `leave`, `checkpoints`, `checkpoint <id>`, `dispatch`, `progression`, `status`, `help`.
 
 ## Operations
 
 - **Daily reset**: `resetHour:resetMinute` in `resetTimeZone` (default `06:00` host zone). Warnings at `resetWarningMinutes` (default `15,5,1`) go only to mine occupants; entry locks; occupants are evacuated with their inventories; recorded mine-owned terrain is restored and exactly one new run is created. Downtime produces exactly one catch-up reset. Staff: `reset status|now|retry`.
-- **Config**: `config/dawnmine-server.toml` or `/dawnmine config get|set` (validated with bounds). Netherrack is off by default and can only be made *rarer* (interval floor 256 columns, cluster ≤3).
+- **Config**: `<world>/serverconfig/dawnmine-server.toml` or `/dawnmine config get|set` (validated with bounds). Netherrack is off by default and can only be made *rarer* (interval floor 256 columns, cluster ≤3).
 - **Recovery**: if a boot interrupts setup or a reset halts, `/dawnmine recover check` explains it and `/dawnmine recover repair` fixes only mine-owned state.
 - **Ores of other mods** are found by tag (`oreDiscovery`, `oreDiscoveryExcluded`). To place one exactly, ship a data pack with `data/<any>/ore_catalog/<any>.json` in the format of `data/dawnmine/ore_catalog/standard.json`.
-- **Loot tables** are `dawnmine:chests/{upper,middle,chaos,nether}_crate` and `dawnmine:gameplay/foreman`.
+- **Loot tables** are `dawnmine:chests/{upper,middle,chaos,nether}_crate` and `dawnmine:gameplay/foreman`. Items of other mods come in through the item tags `dawnmine:crate_loot/<mod>/<item>`, so a missing mod leaves nothing behind.
 - **Changed mods or data packs** start a fresh run by themselves when the ores or layout they produce differ from the saved run.
 - Staff commands require operator level 2+; player commands are read-only/help + travel.
 

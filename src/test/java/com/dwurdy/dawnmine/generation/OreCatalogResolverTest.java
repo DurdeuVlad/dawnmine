@@ -99,6 +99,6 @@ class OreCatalogResolverTest {
     }
 
     private static ResourceLocation id(String value) {
-        return ResourceLocation.parse(value);
+        return new ResourceLocation(value);
     }
 }

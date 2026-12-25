@@ -79,9 +79,9 @@ class ProgressionGraphTest {
             JsonObject ore = element.getAsJsonObject();
             Set<ResourceLocation> items = new TreeSet<>();
             for (JsonElement drop : ore.getAsJsonArray("native_drop_items")) {
-                items.add(ResourceLocation.parse(drop.getAsString()));
+                items.add(new ResourceLocation(drop.getAsString()));
             }
-            drops.put(ResourceLocation.parse(ore.get("block").getAsString()), items);
+            drops.put(new ResourceLocation(ore.get("block").getAsString()), items);
         }
         return drops;
     }
@@ -93,7 +93,7 @@ class ProgressionGraphTest {
         for (JsonElement element : catalog.getAsJsonArray("rewards")) {
             JsonObject reward = element.getAsJsonObject();
             rewards.put(reward.get("tier").getAsString(),
-                    ResourceLocation.parse(reward.get("item").getAsString()));
+                    new ResourceLocation(reward.get("item").getAsString()));
         }
         return rewards;
     }
@@ -149,7 +149,7 @@ class ProgressionGraphTest {
         for (ProgressionGraph.Material material : bundledGraph().materials().values()) {
             for (ProgressionGraph.Source source : material.sources()) {
                 if (source.kind() != ProgressionGraph.SourceKind.MINING) continue;
-                ResourceLocation block = ResourceLocation.parse(source.ref().substring(6));
+                ResourceLocation block = new ResourceLocation(source.ref().substring(6));
                 assertTrue(oreDrops.containsKey(block),
                         material.item() + " mines " + block + ", which is not in the ore catalog");
                 Set<ResourceLocation> drops = oreDrops.get(block);
@@ -208,8 +208,8 @@ class ProgressionGraphTest {
 
     @Test
     void missingItemsAreFlaggedNotDropped() throws Exception {
-        ResourceLocation real = ResourceLocation.parse("minecraft:raw_iron");
-        ResourceLocation missing = ResourceLocation.parse("nonexistentmod:fake_ore_chunk");
+        ResourceLocation real = new ResourceLocation("minecraft:raw_iron");
+        ResourceLocation missing = new ResourceLocation("nonexistentmod:fake_ore_chunk");
         Map<ResourceLocation, ProgressionGraph.Material> materials = new LinkedHashMap<>();
         List<ProgressionGraph.Upgrade> upgrades = new ArrayList<>();
         List<ProgressionGraph.BlockedNode> blocked = new ArrayList<>();
@@ -222,10 +222,10 @@ class ProgressionGraphTest {
         assertTrue(materials.containsKey(missing), "unavailable material was dropped at parse time");
 
         Map<ResourceLocation, OreCatalog.Entry> ores = new LinkedHashMap<>();
-        ores.put(ResourceLocation.parse("minecraft:iron_ore"),
-                new OreCatalog.Entry(ResourceLocation.parse("minecraft:iron_ore"),
+        ores.put(new ResourceLocation("minecraft:iron_ore"),
+                new OreCatalog.Entry(new ResourceLocation("minecraft:iron_ore"),
                         OreCatalog.Tier.UPPER, 1, 2, OreCatalog.Kind.RESOURCE, true,
-                        ResourceLocation.parse("minecraft:iron_pickaxe"), List.of(real), null));
+                        new ResourceLocation("minecraft:iron_pickaxe"), List.of(real), null));
         ProgressionGraph.ProgressionSnapshot snapshot =
                 new ProgressionGraph.ProgressionSnapshot(materials, upgrades, blocked, List.of());
         ProgressionGraph.Completeness completeness = snapshot.completeness(

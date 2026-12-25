@@ -72,19 +72,13 @@
       "name": "main"
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "create"
-        }
-      ],
       "name": "dawnmine_create",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 3,
-          "name": "create:raw_zinc",
+          "name": "dawnmine:crate_loot/create/raw_zinc",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -94,7 +88,8 @@
                 "max": 3
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",
@@ -103,19 +98,13 @@
       ]
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "butchery"
-        }
-      ],
       "name": "dawnmine_butchery",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 2,
-          "name": "butchery:sulfur",
+          "name": "dawnmine:crate_loot/butchery/sulfur",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -125,7 +114,8 @@
                 "max": 3
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",
@@ -134,19 +124,13 @@
       ]
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "fungidelight"
-        }
-      ],
       "name": "dawnmine_fungidelight",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "fungidelight:truffle",
+          "name": "dawnmine:crate_loot/fungidelight/truffle",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -156,7 +140,8 @@
                 "max": 2
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",

@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.run;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import com.dwurdy.dawnmine.gametest.MockServerPlayers;
 import com.dwurdy.dawnmine.topology.HubLayout;
 import java.util.LinkedHashMap;
@@ -18,8 +19,8 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Players come back from the mine to the spot they entered from, not into the cave below it. */
 @GameTestHolder("dawnmine")
@@ -87,7 +88,7 @@ public final class SurfaceLandingGameTests {
         Map<String, Stand> stands = new LinkedHashMap<>();
         stands.put("stone", new Stand(Blocks.STONE, 0.0));
         stands.put("jumping on stone", new Stand(Blocks.STONE, 1.2));
-        stands.put("short grass", new Stand(Blocks.SHORT_GRASS));
+        stands.put("short grass", new Stand(Blocks.GRASS));
         stands.put("one snow layer", new Stand(Blocks.SNOW));
         stands.put("torch", new Stand(Blocks.TORCH));
         stands.put("carpet", new Stand(stone, Blocks.RED_CARPET.defaultBlockState(), 0.0625));
@@ -114,7 +115,7 @@ public final class SurfaceLandingGameTests {
             try (Ground ground = new Ground(helper)) {
                 ground.set(ground.feet.below(), stand.ground());
                 ground.set(ground.feet, stand.feet());
-                helper.assertValueEqual(ground.find(stand.height()), ground.at(stand.height()),
+                GameTestValues.assertValueEqual(helper, ground.find(stand.height()), ground.at(stand.height()),
                         "landing on " + entry.getKey());
             }
         }
@@ -175,7 +176,7 @@ public final class SurfaceLandingGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void aPlayerWhoEnteredFromACaveComesBackToThatCave(GameTestHelper helper) {
         try (Ground ground = new Ground(helper)) {
-            helper.assertValueEqual(ground.find(-CAVE_DEPTH), ground.at(-CAVE_DEPTH), "landing in the cave");
+            GameTestValues.assertValueEqual(helper, ground.find(-CAVE_DEPTH), ground.at(-CAVE_DEPTH), "landing in the cave");
             // Their floor is gone and nothing else is near: the top of the ground above, not world spawn.
             ground.floor(ground.feet.below(CAVE_DEPTH + 1), Blocks.AIR);
             assertOnTop(helper, ground);
@@ -201,8 +202,8 @@ public final class SurfaceLandingGameTests {
             player.teleportTo(mine, HubLayout.INTERIOR_HALF - 1.5, HubLayout.FEET_Y, 0.5, 0.0F, 0.0F);
             manager.data().setReturnPoint(player.getUUID(), new MineRunData.ReturnPoint(
                     Level.OVERWORLD, stood.x, stood.y, stood.z, 45.0F, 10.0F));
-            helper.assertValueEqual(manager.leave(player), MineManager.LeaveResult.LEFT, "leaving the mine");
-            helper.assertValueEqual(player.position(), stood, "position after leaving");
+            GameTestValues.assertValueEqual(helper, manager.leave(player), MineManager.LeaveResult.LEFT, "leaving the mine");
+            GameTestValues.assertValueEqual(helper, player.position(), stood, "position after leaving");
             helper.assertTrue(manager.data().returnPoint(player.getUUID()) == null, "return point is still stored");
         } finally {
             manager.data().clearReturnPoint(player.getUUID());

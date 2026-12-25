@@ -114,7 +114,7 @@ class OreCatalogTest {
     }
 
     private static ResourceLocation id(String value) {
-        return ResourceLocation.parse(value);
+        return new ResourceLocation(value);
     }
 
     private static JsonElement resource(String block, String tier, int weight) {

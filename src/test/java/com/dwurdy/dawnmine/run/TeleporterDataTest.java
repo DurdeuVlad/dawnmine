@@ -29,17 +29,17 @@ class TeleporterDataTest {
         var landing = console.south();
         assertTrue(data.bind(console, landing));
         assertFalse(data.bind(console.east(), landing));
-        var restored = TeleporterData.load(data.save(new CompoundTag(), null), null);
+        var restored = TeleporterData.load(data.save(new CompoundTag()));
         assertEquals(new TeleporterData.Binding(console, landing), restored.binding());
         restored.unbind();
-        assertNull(TeleporterData.load(restored.save(new CompoundTag(), null), null).binding());
+        assertNull(TeleporterData.load(restored.save(new CompoundTag())).binding());
     }
 
     @Test
     void incompleteSavedBindingStaysInactive() {
         var malformed = new CompoundTag();
         malformed.putIntArray("lodestone", new int[] {1, 2, 3});
-        TeleporterData data = TeleporterData.load(malformed, null);
+        TeleporterData data = TeleporterData.load(malformed);
         assertNull(data.binding());
         // The discarded partial binding must not block a fresh different
         // console from binding, and the fresh binding must round-trip.

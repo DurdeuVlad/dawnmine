@@ -1,7 +1,6 @@
 package com.dwurdy.dawnmine.run;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -23,11 +22,11 @@ public final class TeleporterData extends SavedData {
 
     public static TeleporterData get(ServerLevel overworld) {
         return overworld.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(TeleporterData::new, TeleporterData::load),
+                TeleporterData::load, TeleporterData::new,
                 DATA_NAME);
     }
 
-    public static TeleporterData load(CompoundTag tag, HolderLookup.Provider provider) {
+    public static TeleporterData load(CompoundTag tag) {
         TeleporterData data = new TeleporterData();
         int[] stone = tag.getIntArray("lodestone");
         int[] landing = tag.getIntArray("safeLanding");
@@ -39,7 +38,7 @@ public final class TeleporterData extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
+    public CompoundTag save(CompoundTag tag) {
         if (lodestone != null) {
             tag.putIntArray("lodestone",
                     new int[] {lodestone.getX(), lodestone.getY(), lodestone.getZ()});

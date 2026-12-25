@@ -36,7 +36,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LightEngine;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent.ServerTickEvent;
 import org.slf4j.Logger;
 
 /**
@@ -148,7 +148,7 @@ public final class MineDailyReset {
         }
     }
 
-    public void onServerTick(ServerTickEvent.Post event) {
+    public void onServerTick(ServerTickEvent event) {
         if (event.getServer() == server) {
             tick();
         }

@@ -28,8 +28,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
 
 /**
@@ -42,7 +42,7 @@ import org.slf4j.Logger;
 public final class MobLevelGameTests {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String TEMPORARY_WORLD_NAME = "dawnmine-m9a-level-audit";
-    private static final ResourceLocation TERMITE_ID = ResourceLocation.parse(
+    private static final ResourceLocation TERMITE_ID = new ResourceLocation(
             "born_in_chaos_v1:diamond_termite");
 
     private static final int PATROL_TEST_HEIGHT = 40;
@@ -157,7 +157,7 @@ public final class MobLevelGameTests {
         ServerLevel testLevel = helper.getLevel();
         ServerLevel mine = testLevel.getServer().getLevel(MineManager.MINE_DIMENSION);
         if (mine == null || BuiltInRegistries.ENTITY_TYPE.getOptional(
-                ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton")).isEmpty()) {
+                new ResourceLocation("born_in_chaos_v1:decrepit_skeleton")).isEmpty()) {
             LOGGER.warn("[dawnmine] M9a scheduled-spawn GameTest skipped: mine level or Born in Chaos is unavailable.");
             helper.succeed();
             return;
@@ -171,7 +171,7 @@ public final class MobLevelGameTests {
 
         MineManager manager = MineManager.get(testLevel.getServer());
         MineRunData data = manager.data();
-        var original = data.snapshot(testLevel.registryAccess());
+        var original = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("m9a_gametest_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -209,9 +209,9 @@ public final class MobLevelGameTests {
             }
         } finally {
             MineEncounterManager.cleanupRun(mine, data, data.runId());
-            data.restoreSnapshot(original, testLevel.registryAccess());
+            data.restoreSnapshot(original);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(original),
+        helper.assertTrue(data.snapshot().equals(original),
                 "M9a level GameTest failed to restore shared run state");
         LOGGER.info("[dawnmine] M9a scheduled-encounter level GameTest passed.");
         helper.succeed();
@@ -223,7 +223,7 @@ public final class MobLevelGameTests {
         ServerLevel testLevel = helper.getLevel();
         ServerLevel mine = testLevel.getServer().getLevel(MineManager.MINE_DIMENSION);
         if (mine == null || BuiltInRegistries.ENTITY_TYPE.getOptional(
-                ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton")).isEmpty()) {
+                new ResourceLocation("born_in_chaos_v1:decrepit_skeleton")).isEmpty()) {
             LOGGER.warn("[dawnmine] M12c drop GameTest skipped: mine level or Born in Chaos is unavailable.");
             helper.succeed();
             return;
@@ -236,7 +236,7 @@ public final class MobLevelGameTests {
         }
         MineManager manager = MineManager.get(testLevel.getServer());
         MineRunData data = manager.data();
-        var original = data.snapshot(testLevel.registryAccess());
+        var original = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("m12c_gametest_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -277,9 +277,9 @@ public final class MobLevelGameTests {
             }
         } finally {
             MineEncounterManager.cleanupRun(mine, data, data.runId());
-            data.restoreSnapshot(original, testLevel.registryAccess());
+            data.restoreSnapshot(original);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(original),
+        helper.assertTrue(data.snapshot().equals(original),
                 "M12c drop GameTest failed to restore shared run state");
         LOGGER.info("[dawnmine] M12c ore-only-drop GameTest passed.");
         helper.succeed();
@@ -305,7 +305,7 @@ public final class MobLevelGameTests {
         }
         MineManager manager = MineManager.get(testLevel.getServer());
         MineRunData data = manager.data();
-        var original = data.snapshot(testLevel.registryAccess());
+        var original = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("m9a_gametest_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -337,9 +337,9 @@ public final class MobLevelGameTests {
         } finally {
             if (termite != null) termite.discard();
             MineEncounterManager.cleanupRun(mine, data, data.runId());
-            data.restoreSnapshot(original, testLevel.registryAccess());
+            data.restoreSnapshot(original);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(original),
+        helper.assertTrue(data.snapshot().equals(original),
                 "M9a termite GameTest failed to restore shared run state");
         LOGGER.info("[dawnmine] M9a native-termite exclusion GameTest passed.");
         helper.succeed();
@@ -380,7 +380,7 @@ public final class MobLevelGameTests {
                     "no-scaling-band mob received the level health modifier");
         } else {
             var modifier = health.getModifier(MobLevelScaling.HEALTH_MODIFIER_ID);
-            helper.assertTrue(modifier != null && Math.abs(modifier.amount() - bonus) < 0.0001,
+            helper.assertTrue(modifier != null && Math.abs(modifier.getAmount() - bonus) < 0.0001,
                     "mob health modifier missing or wrong for level " + composition.level());
             double expected = health.getBaseValue() * (1.0 + bonus);
             helper.assertTrue(Math.abs(health.getValue() - expected) < 0.01,
@@ -395,7 +395,7 @@ public final class MobLevelGameTests {
     }
 
     private static void assertBandedModifier(GameTestHelper helper, AttributeInstance instance,
-            ResourceLocation modifierId, double bonus, String label) {
+            java.util.UUID modifierId, double bonus, String label) {
         if (bonus == 0.0) {
             helper.assertTrue(instance == null || instance.getModifier(modifierId) == null,
                     "no-scaling-band mob received the level " + label + " modifier");
@@ -403,7 +403,7 @@ public final class MobLevelGameTests {
         }
         helper.assertTrue(instance != null, "mob has no " + label + " attribute but required a bonus");
         var modifier = instance.getModifier(modifierId);
-        helper.assertTrue(modifier != null && Math.abs(modifier.amount() - bonus) < 0.0001,
+        helper.assertTrue(modifier != null && Math.abs(modifier.getAmount() - bonus) < 0.0001,
                 "mob " + label + " modifier missing or wrong, expected " + bonus);
     }
 

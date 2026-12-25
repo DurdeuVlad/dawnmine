@@ -27,16 +27,17 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.damagesource.DamageContainer;
-import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import java.time.LocalDate;
 import org.slf4j.Logger;
 
@@ -64,12 +65,12 @@ public final class MineProtectionGameTests {
         if (mine == null) return;
 
         MineRunData data = manager.data();
-        ResourceLocation coalOreId = ResourceLocation.parse("minecraft:coal_ore");
+        ResourceLocation coalOreId = new ResourceLocation("minecraft:coal_ore");
         var coalOre = OreCatalog.active().entry(coalOreId).orElse(null);
         helper.assertTrue(coalOre != null, "production ore catalog is missing minecraft:coal_ore");
         if (coalOre == null) return;
 
-        var originalRunData = data.snapshot(testLevel.registryAccess());
+        var originalRunData = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("active_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -80,7 +81,7 @@ public final class MineProtectionGameTests {
         BlockPos torchPos = orePos.east(4);
         BlockPos torchSupport = torchPos.below();
         BlockStateBackup backup = null;
-        ResourceLocation safeZoneId = ResourceLocation.fromNamespaceAndPath("dawnmine",
+        ResourceLocation safeZoneId = new ResourceLocation("dawnmine",
                 "gametest_" + UUID.randomUUID().toString().replace("-", ""));
         BlockPos safeCenter = new BlockPos(testX, 96, testZ).north(16);
         OwnedVolume safeZone = new OwnedVolume("gametest_safe_zone", MineManager.MINE_DIMENSION,
@@ -103,19 +104,32 @@ public final class MineProtectionGameTests {
             secondPlayer.teleportTo(mine, orePos.getX() + 2.5, orePos.getY(), orePos.getZ() + 0.5,
                     0.0F, 0.0F);
             AttackEntityEvent pvp = new AttackEntityEvent(player, secondPlayer);
-            NeoForge.EVENT_BUS.post(pvp);
+            MinecraftForge.EVENT_BUS.post(pvp);
             helper.assertTrue(pvp.isCanceled(), "player-versus-player attack was allowed inside the mine");
+
+            // A splash potion between players: the effect may be there until the victim's next tick, never longer.
+            secondPlayer.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60));
+            secondPlayer.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 600, 2), player);
+            secondPlayer.addEffect(new MobEffectInstance(MobEffects.POISON, 600), player);
+            MinecraftForge.EVENT_BUS.post(new LivingEvent.LivingTickEvent(secondPlayer));
+            helper.assertFalse(secondPlayer.hasEffect(MobEffects.POISON),
+                    "a player poisoned another player inside the mine");
+            MobEffectInstance ownWeakness = secondPlayer.getEffect(MobEffects.WEAKNESS);
+            helper.assertTrue(ownWeakness != null && ownWeakness.getAmplifier() == 0
+                            && ownWeakness.getDuration() <= 60,
+                    "the effect a player had before the forbidden one was not restored: " + ownWeakness);
+            secondPlayer.removeAllEffects();
 
             mine.setBlock(orePos, Blocks.STONE.defaultBlockState(), 3);
             BlockEvent.BreakEvent stoneBreak = new BlockEvent.BreakEvent(
                     mine, orePos, mine.getBlockState(orePos), player);
-            NeoForge.EVENT_BUS.post(stoneBreak);
+            MinecraftForge.EVENT_BUS.post(stoneBreak);
             helper.assertTrue(stoneBreak.isCanceled(), "ordinary mine stone break was not denied");
 
             mine.setBlock(orePos, OreCatalog.active().blockState(coalOre), 3);
             BlockEvent.BreakEvent untrackedOreBreak = new BlockEvent.BreakEvent(
                     mine, orePos, mine.getBlockState(orePos), player);
-            NeoForge.EVENT_BUS.post(untrackedOreBreak);
+            MinecraftForge.EVENT_BUS.post(untrackedOreBreak);
             helper.assertFalse(untrackedOreBreak.isCanceled(),
                     "ore of a cave vein, which has no record of its own, was denied");
 
@@ -123,7 +137,7 @@ public final class MineProtectionGameTests {
                     "could not register generated-ore fixture provenance");
             BlockEvent.BreakEvent generatedOreBreak = new BlockEvent.BreakEvent(
                     mine, orePos, mine.getBlockState(orePos), player);
-            NeoForge.EVENT_BUS.post(generatedOreBreak);
+            MinecraftForge.EVENT_BUS.post(generatedOreBreak);
             helper.assertFalse(generatedOreBreak.isCanceled(),
                     "catalog ore with exact generated-position provenance was denied");
             data.removeMineOre(mine, orePos);
@@ -133,14 +147,14 @@ public final class MineProtectionGameTests {
             BlockEvent.EntityPlaceEvent floorTorch = new BlockEvent.EntityPlaceEvent(
                     BlockSnapshot.create(mine.dimension(), mine, torchPos),
                     mine.getBlockState(torchSupport), player);
-            NeoForge.EVENT_BUS.post(floorTorch);
+            MinecraftForge.EVENT_BUS.post(floorTorch);
             helper.assertFalse(floorTorch.isCanceled(), "valid floor torch placement was denied");
 
             mine.setBlock(torchPos, Blocks.WALL_TORCH.defaultBlockState(), 3);
             BlockEvent.EntityPlaceEvent wallTorch = new BlockEvent.EntityPlaceEvent(
                     BlockSnapshot.create(mine.dimension(), mine, torchPos),
                     mine.getBlockState(torchSupport), player);
-            NeoForge.EVENT_BUS.post(wallTorch);
+            MinecraftForge.EVENT_BUS.post(wallTorch);
             helper.assertTrue(wallTorch.isCanceled(), "wall torch placement was allowed");
 
             boolean safeZoneRegistered = data.registerSafeZone(safeZoneId, safeZone);
@@ -149,7 +163,7 @@ public final class MineProtectionGameTests {
                             + " owned=" + data.ownedVolumes() + " zone=" + safeZone);
             BlockEvent.BreakEvent safeZoneOreBreak = new BlockEvent.BreakEvent(
                     mine, safeCenter, OreCatalog.active().blockState(coalOre), player);
-            NeoForge.EVENT_BUS.post(safeZoneOreBreak);
+            MinecraftForge.EVENT_BUS.post(safeZoneOreBreak);
             helper.assertTrue(safeZoneOreBreak.isCanceled(), "ore in a safe zone was breakable");
             hostile = EntityType.ZOMBIE.create(mine);
             helper.assertTrue(hostile != null, "could not create zombie fixture");
@@ -162,7 +176,7 @@ public final class MineProtectionGameTests {
                 helper.assertFalse(data.isInSafeZone(mine, player.blockPosition()),
                         "test attacker unexpectedly started inside safe zone");
                 AttackEntityEvent attackIntoZone = new AttackEntityEvent(player, hostile);
-                NeoForge.EVENT_BUS.post(attackIntoZone);
+                MinecraftForge.EVENT_BUS.post(attackIntoZone);
                 helper.assertTrue(attackIntoZone.isCanceled(),
                         "player attack from outside into safe zone was not denied");
 
@@ -171,27 +185,27 @@ public final class MineProtectionGameTests {
                 hostile.moveTo(safeCenter.getX() + 8.5, safeCenter.getY(), safeCenter.getZ() + 0.5,
                         0.0F, 0.0F);
                 AttackEntityEvent attackOutOfZone = new AttackEntityEvent(player, hostile);
-                NeoForge.EVENT_BUS.post(attackOutOfZone);
+                MinecraftForge.EVENT_BUS.post(attackOutOfZone);
                 helper.assertTrue(attackOutOfZone.isCanceled(),
                         "player attack from inside safe zone to outside was not denied");
 
                 MobEffectEvent.Applicable unattributedEffect = new MobEffectEvent.Applicable(
-                        player, new MobEffectInstance(MobEffects.POISON, 100), null);
-                NeoForge.EVENT_BUS.post(unattributedEffect);
-                helper.assertTrue(unattributedEffect.getResult() == MobEffectEvent.Applicable.Result.DO_NOT_APPLY,
+                        player, new MobEffectInstance(MobEffects.POISON, 100));
+                MinecraftForge.EVENT_BUS.post(unattributedEffect);
+                helper.assertTrue(unattributedEffect.getResult() == Event.Result.DENY,
                         "source-less harmful effect was allowed on a safe-zone occupant");
 
                 DamageSource hostileDamage = mine.damageSources().mobAttack(hostile);
-                LivingIncomingDamageEvent damageInZone = new LivingIncomingDamageEvent(player,
-                        new DamageContainer(hostileDamage, 2.0F));
-                NeoForge.EVENT_BUS.post(damageInZone);
+                LivingAttackEvent damageInZone = new LivingAttackEvent(player,
+                        hostileDamage, 2.0F);
+                MinecraftForge.EVENT_BUS.post(damageInZone);
                 helper.assertTrue(damageInZone.isCanceled(), "hostile damage to a safe-zone player was allowed");
 
                 player.teleportTo(mine, orePos.getX() + 0.5, orePos.getY(), orePos.getZ() + 0.5,
                         0.0F, 0.0F);
-                LivingIncomingDamageEvent damageOutsideZone = new LivingIncomingDamageEvent(player,
-                        new DamageContainer(hostileDamage, 2.0F));
-                NeoForge.EVENT_BUS.post(damageOutsideZone);
+                LivingAttackEvent damageOutsideZone = new LivingAttackEvent(player,
+                        hostileDamage, 2.0F);
+                MinecraftForge.EVENT_BUS.post(damageOutsideZone);
                 helper.assertFalse(damageOutsideZone.isCanceled(),
                         "ordinary hostile PvE outside a safe zone was suppressed");
 
@@ -220,15 +234,15 @@ public final class MineProtectionGameTests {
                         mine.addFreshEntity(arrow);
                         ProjectileImpactEvent delayedShot = new ProjectileImpactEvent(arrow,
                                 new EntityHitResult(secondPlayer));
-                        NeoForge.EVENT_BUS.post(delayedShot);
+                        MinecraftForge.EVENT_BUS.post(delayedShot);
                         helper.assertTrue(delayedShot.isCanceled(),
                                 "safe-zone projectile lost launch protection after serialization and owner removal");
                         ProjectileImpactEvent blockImpact = new ProjectileImpactEvent(arrow,
                                 new BlockHitResult(Vec3.atCenterOf(orePos), Direction.UP, orePos, false));
-                        NeoForge.EVENT_BUS.post(blockImpact);
-                        LivingIncomingDamageEvent splashDamage = new LivingIncomingDamageEvent(secondPlayer,
-                                new DamageContainer(mine.damageSources().arrow(arrow, null), 2.0F));
-                        NeoForge.EVENT_BUS.post(splashDamage);
+                        MinecraftForge.EVENT_BUS.post(blockImpact);
+                        LivingAttackEvent splashDamage = new LivingAttackEvent(secondPlayer,
+                                mine.damageSources().arrow(arrow, null), 2.0F);
+                        MinecraftForge.EVENT_BUS.post(splashDamage);
                         helper.assertTrue(splashDamage.isCanceled(),
                                 "safe-zone projectile splash damage was allowed after a block impact");
                     }
@@ -240,9 +254,9 @@ public final class MineProtectionGameTests {
             if (backup != null) backup.restore();
             if (player != null) player.discard();
             if (secondPlayer != null) secondPlayer.discard();
-            data.restoreSnapshot(originalRunData, testLevel.registryAccess());
+            data.restoreSnapshot(originalRunData);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(originalRunData),
+        helper.assertTrue(data.snapshot().equals(originalRunData),
                 "protection test failed to restore the preexisting shared run state");
         LOGGER.info("[dawnmine] M2c mine-protection GameTest passed (break, placement, PvP, safe-zone effects/damage, serialized projectile boundary, run-state restore).");
         helper.succeed();

@@ -22,9 +22,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import org.slf4j.Logger;
 
 /**
@@ -50,7 +50,7 @@ public final class TeleporterManager {
     private TeleporterManager() { }
 
     public static void register() {
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, TeleporterManager::onRightClickBlock);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, TeleporterManager::onRightClickBlock);
     }
 
     /** Clears per-session state; called on player logout and server stop. */

@@ -28,7 +28,7 @@ public final class DispatchManager {
     private DispatchManager(MinecraftServer server) {
         this.server = server;
         this.data = server.overworld().getDataStorage()
-                .computeIfAbsent(DispatchData.factory(), DispatchData.DATA_NAME);
+                .computeIfAbsent(DispatchData::load, DispatchData::new, DispatchData.DATA_NAME);
     }
 
     public static synchronized DispatchManager get(MinecraftServer server) {
@@ -114,7 +114,7 @@ public final class DispatchManager {
             return exit != null && exit.contains(level, pos);
         }
         if (!level.dimension().equals(MineManager.MINE_DIMENSION)) return false;
-        MineRunData.SafeZone hub = run.safeZone(ResourceLocation.parse(HubLayout.SAFE_ZONE_ID));
+        MineRunData.SafeZone hub = run.safeZone(new ResourceLocation(HubLayout.SAFE_ZONE_ID));
         if (hub != null && hub.contains(level, pos)) return true;
         return run.checkpointStations().stream().anyMatch(station ->
                 station.safeVolume().dimension().equals(level.dimension())

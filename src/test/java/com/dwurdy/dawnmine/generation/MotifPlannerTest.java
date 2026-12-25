@@ -31,9 +31,9 @@ class MotifPlannerTest {
             entry("minecraft:diamond_ore", OreCatalog.Tier.CHAOS, 1, 1)));
 
     private static OreCatalog.Entry entry(String block, OreCatalog.Tier tier, int weight, int vein) {
-        return new OreCatalog.Entry(ResourceLocation.parse(block), tier, weight, vein,
-                OreCatalog.Kind.RESOURCE, false, ResourceLocation.parse("minecraft:iron_pickaxe"),
-                List.of(ResourceLocation.parse("minecraft:coal")), null);
+        return new OreCatalog.Entry(new ResourceLocation(block), tier, weight, vein,
+                OreCatalog.Kind.RESOURCE, false, new ResourceLocation("minecraft:iron_pickaxe"),
+                List.of(new ResourceLocation("minecraft:coal")), null);
     }
 
     private static Function<TopoPos, OreCatalog.Tier> tierAt() {

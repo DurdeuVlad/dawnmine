@@ -89,7 +89,7 @@ public final class EncounterSites {
     /** Share of cells that hold a patrol at a spot of a layer. */
     static double chance(int layer, int x, int z) {
         if (layer > 0) return CELL_CHANCE;
-        double out = Math.clamp((Math.hypot(x, z) - CALM_FROM) / (CALM_TO - CALM_FROM), 0, 1);
+        double out = Math.min(1, Math.max(0, (Math.hypot(x, z) - CALM_FROM) / (CALM_TO - CALM_FROM)));
         return GATE_CHANCE + (TOP_LAYER_CHANCE - GATE_CHANCE) * out;
     }
 

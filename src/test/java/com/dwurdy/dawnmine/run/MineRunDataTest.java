@@ -28,7 +28,7 @@ class MineRunDataTest {
         var zone = data.safeZone(MineRunData.surfaceExitSafeZoneId());
         assertTrue(zone.volume().contains(replacement));
         assertFalse(zone.volume().contains(old), "old overworld area must no longer be a safe zone");
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
         assertEquals(replacement, restored.surfaceExit());
         assertTrue(restored.safeZone(MineRunData.surfaceExitSafeZoneId())
                 .volume().contains(replacement));
@@ -42,8 +42,8 @@ class MineRunDataTest {
         original.setTopology("standard", "a".repeat(64), 42, 41);
         original.markStatus(RunStatus.READY);
 
-        CompoundTag saved = original.save(new CompoundTag(), null);
-        MineRunData restored = MineRunData.load(saved, null);
+        CompoundTag saved = original.save(new CompoundTag());
+        MineRunData restored = MineRunData.load(saved);
 
         assertEquals(9, restored.schema());
         assertEquals(RunStatus.READY, restored.status());
@@ -64,15 +64,15 @@ class MineRunDataTest {
         original.setTopology("standard", "a".repeat(64), 42, 41, 3);
         original.markStatus(RunStatus.READY);
 
-        CompoundTag saved = original.save(new CompoundTag(), null);
-        MineRunData restored = MineRunData.load(saved, null);
+        CompoundTag saved = original.save(new CompoundTag());
+        MineRunData restored = MineRunData.load(saved);
 
         assertEquals(3, restored.topologySeedOffset());
         // A record serialised before the field existed carries no tag and
         // must load as draw 0 - identical to pre-draw semantics.
-        CompoundTag legacy = original.save(new CompoundTag(), null);
+        CompoundTag legacy = original.save(new CompoundTag());
         legacy.remove("topologySeedOffset");
-        assertEquals(0, MineRunData.load(legacy, null).topologySeedOffset());
+        assertEquals(0, MineRunData.load(legacy).topologySeedOffset());
     }
 
     @Test
@@ -81,14 +81,14 @@ class MineRunDataTest {
         OwnedVolume owned = ownedVolume("reward_region", -16, -64, -16, 255, 320, 255);
         data.addOwnedVolume(owned);
         java.util.UUID mob = java.util.UUID.randomUUID();
-        assertTrue(data.registerMineEntity(mob, ResourceLocation.parse("minecraft:zombie"),
+        assertTrue(data.registerMineEntity(mob, new ResourceLocation("minecraft:zombie"),
                 MineManager.MINE_DIMENSION, new BlockPos(4, 20, 4), "encounter:test:node", "upper"));
 
         assertTrue(data.claimMineReward(mob));
         assertFalse(data.claimMineReward(mob), "same encounter cannot claim twice");
         assertTrue(data.unregisterMineEntity(mob));
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
         assertTrue(restored.hasClaimedMineReward(mob), "death claim must outlive provenance unregister");
         assertFalse(restored.claimMineReward(mob), "untracked stale UUID cannot claim after reload");
         restored.beginNewRun("2026-11-03-2", 2, 84L, "2026-11-03");
@@ -100,14 +100,14 @@ class MineRunDataTest {
         MineRunData current = new MineRunData();
         current.beginNewRun("2026-11-02-1", 1, 42L, "2026-11-02");
         current.markStatus(RunStatus.READY);
-        CompoundTag legacy = current.save(new CompoundTag(), null);
+        CompoundTag legacy = current.save(new CompoundTag());
         legacy.putInt("schema", 1);
         legacy.remove("topologyProfile");
         legacy.remove("topologyFingerprint");
         legacy.remove("topologyNodes");
         legacy.remove("topologyEdges");
 
-        MineRunData migrated = MineRunData.load(legacy, null);
+        MineRunData migrated = MineRunData.load(legacy);
 
         assertEquals(9, migrated.schema());
         assertEquals(RunStatus.FAILED, migrated.status());
@@ -122,7 +122,7 @@ class MineRunDataTest {
         future.putString("futureField", "owned by newer mod version");
         CompoundTag original = future.copy();
 
-        MineRunData loaded = MineRunData.load(future, null);
+        MineRunData loaded = MineRunData.load(future);
 
         assertEquals(10, loaded.schema());
         assertTrue(loaded.hasUnsupportedSchema());
@@ -131,7 +131,7 @@ class MineRunDataTest {
         // Even if an older caller tries to mutate this record, serialization
         // must return the untouched future payload instead of downgrading it.
         loaded.markStatus(RunStatus.READY);
-        assertEquals(original, loaded.save(new CompoundTag(), null));
+        assertEquals(original, loaded.save(new CompoundTag()));
     }
 
     @Test
@@ -142,7 +142,7 @@ class MineRunDataTest {
             saved.putString("status", RunStatus.READY.name());
             saved.putString("topologyFingerprint", fingerprint);
 
-            MineRunData loaded = MineRunData.load(saved, null);
+            MineRunData loaded = MineRunData.load(saved);
 
             assertEquals(RunStatus.FAILED, loaded.status(), "bad fingerprint did not close entry");
             assertTrue(loaded.lastError().contains("/dawnmine recover repair"));
@@ -165,7 +165,7 @@ class MineRunDataTest {
     @Test
     void schema2ReadyMigrationPreservesTopologyAndStartsWithEmptyGenerationProgress() {
         MineRunData original = readyRun();
-        CompoundTag schema2 = original.save(new CompoundTag(), null);
+        CompoundTag schema2 = original.save(new CompoundTag());
         schema2.putInt("schema", 2);
         schema2.remove("generationPlanFingerprint");
         schema2.remove("pendingGenerationSegments");
@@ -173,7 +173,7 @@ class MineRunDataTest {
         schema2.remove("activeGenerationSegment");
         schema2.remove("activeGenerationCursor");
 
-        MineRunData migrated = MineRunData.load(schema2, null);
+        MineRunData migrated = MineRunData.load(schema2);
 
         assertEquals(9, migrated.schema());
         assertEquals(RunStatus.READY, migrated.status());
@@ -188,12 +188,12 @@ class MineRunDataTest {
     @Test
     void schema3ReadyMigrationStartsWithoutUnverifiableProtectionRecords() {
         MineRunData original = readyRun();
-        CompoundTag schema3 = original.save(new CompoundTag(), null);
+        CompoundTag schema3 = original.save(new CompoundTag());
         schema3.putInt("schema", 3);
         schema3.remove("safeZones");
         schema3.remove("mineOreOrigins");
 
-        MineRunData migrated = MineRunData.load(schema3, null);
+        MineRunData migrated = MineRunData.load(schema3);
 
         assertEquals(9, migrated.schema());
         assertEquals(RunStatus.READY, migrated.status());
@@ -214,7 +214,7 @@ class MineRunDataTest {
         assertTrue(original.advanceGenerationCursor(37));
 
         MineRunData restored = MineRunData.load(
-                original.save(new CompoundTag(), null), null);
+                original.save(new CompoundTag()));
 
         assertEquals("b".repeat(64), restored.generationPlanFingerprint());
         assertEquals(List.of(), restored.pendingGenerationSegments());
@@ -229,7 +229,7 @@ class MineRunDataTest {
         assertTrue(original.beginGeneration("d".repeat(64), true, 512));
 
         MineRunData restored = MineRunData.load(
-                original.save(new CompoundTag(), null), null);
+                original.save(new CompoundTag()));
 
         assertTrue(restored.generationNetherrackEnabled());
         assertEquals(512, restored.generationNetherrackInterval());
@@ -274,7 +274,7 @@ class MineRunDataTest {
         OwnedVolume owned = ownedVolume("active_region", -16, -64, -16, 255, 320, 255);
         OwnedVolume safeZone = ownedVolume("checkpoint:station", 10, 20, 10, 20, 30, 20);
         BlockPos orePos = new BlockPos(32, 12, 32);
-        ResourceLocation oreBlock = ResourceLocation.parse("minecraft:diamond_ore");
+        ResourceLocation oreBlock = new ResourceLocation("minecraft:diamond_ore");
         data.addOwnedVolume(owned);
 
         assertTrue(data.registerSafeZone("checkpoint:station", safeZone));
@@ -285,16 +285,16 @@ class MineRunDataTest {
         assertTrue(data.recordMineOre(MineManager.MINE_DIMENSION, orePos, oreBlock),
                 "same generated ore provenance is idempotent for replay");
         assertFalse(data.recordMineOre(MineManager.MINE_DIMENSION, orePos,
-                ResourceLocation.parse("minecraft:coal_ore")), "a position cannot be rebound to a different ore");
+                new ResourceLocation("minecraft:coal_ore")), "a position cannot be rebound to a different ore");
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
 
         assertEquals(1, restored.safeZones().size());
         assertTrue(restored.isInSafeZone(MineManager.MINE_DIMENSION, new BlockPos(15, 25, 15)));
         assertFalse(restored.isInSafeZone(MineManager.MINE_DIMENSION, new BlockPos(21, 25, 15)));
         assertTrue(restored.isRecordedMineOre(MineManager.MINE_DIMENSION, orePos, oreBlock));
         assertFalse(restored.isRecordedMineOre(MineManager.MINE_DIMENSION, orePos,
-                ResourceLocation.parse("minecraft:coal_ore")));
+                new ResourceLocation("minecraft:coal_ore")));
 
         restored.beginNewRun("2026-11-03-1", 2, 99L, "2026-11-03");
 
@@ -320,7 +320,7 @@ class MineRunDataTest {
         assertFalse(data.registerCheckpointStation("cp_bad", "Invalid", "upper", 1, arrival,
                 ownedVolume("not_five_wide", 39, 19, 38, 42, 22, 42)));
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
         assertEquals(List.of(data.checkpointStation("cp_01")), restored.checkpointStations());
         assertEquals("upper", restored.checkpointStation("cp_01").region());
         assertTrue(restored.isInSafeZone(MineManager.MINE_DIMENSION, arrival));
@@ -349,9 +349,9 @@ class MineRunDataTest {
                 ownedVolume("extra", 208, 19, 208, 212, 22, 212)));
         assertEquals(MineRunData.MAX_CHECKPOINT_STATIONS, data.checkpointStations().size());
 
-        CompoundTag malformed = readyRun().save(new CompoundTag(), null);
+        CompoundTag malformed = readyRun().save(new CompoundTag());
         malformed.putString("checkpointStations", "wrong-type");
-        MineRunData loaded = MineRunData.load(malformed, null);
+        MineRunData loaded = MineRunData.load(malformed);
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("checkpoint registry has the wrong NBT type"));
     }
@@ -377,7 +377,7 @@ class MineRunDataTest {
         assertFalse(data.registerSafeZone("dawnmine:custom_nether_zone",
                 new OwnedVolume("outside", Level.NETHER, exit.offset(-2, -1, -2), exit.offset(2, 2, 2))));
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
         assertTrue(restored.isInSafeZone(Level.OVERWORLD, exit));
         assertTrue(restored.hasSafeZonesInDimension(Level.OVERWORLD));
         restored.beginNewRun("2026-11-03-3", 3, 100L, "2026-11-03");
@@ -394,20 +394,20 @@ class MineRunDataTest {
         MineRunData data = readyRun();
         data.addOwnedVolume(ownedVolume("active_region", -16, -64, -16, 255, 320, 255));
         var uuid = java.util.UUID.fromString("b4f288d7-9574-4a73-8dbf-e4e008d56a23");
-        var entityType = ResourceLocation.parse("born_in_chaos_v1:diamond_termite");
+        var entityType = new ResourceLocation("born_in_chaos_v1:diamond_termite");
         BlockPos pos = new BlockPos(32, -24, 32);
 
         assertTrue(data.registerMineEntity(uuid, entityType, MineManager.MINE_DIMENSION,
                 pos, "node:m042", "chaos"));
         assertTrue(data.registerMineEntity(uuid, entityType, MineManager.MINE_DIMENSION,
                 pos, "node:m042", "chaos"), "repeated entity ownership registration is idempotent");
-        assertFalse(data.registerMineEntity(uuid, ResourceLocation.parse("minecraft:zombie"),
+        assertFalse(data.registerMineEntity(uuid, new ResourceLocation("minecraft:zombie"),
                 MineManager.MINE_DIMENSION, pos, "node:m042", "chaos"),
                 "an entity UUID cannot be rebound to different ownership metadata");
         assertTrue(data.claimEncounterSite("node:m042"));
         assertFalse(data.claimEncounterSite("node:m042"), "site claim prevents duplicate encounter spawning");
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
 
         assertTrue(restored.isTrackedMineEntity(uuid));
         assertEquals(data.mineEntities(), restored.mineEntities());
@@ -428,9 +428,9 @@ class MineRunDataTest {
         MineRunData data = readyRun();
         data.addOwnedVolume(ownedVolume("active_region", -16, -64, -16, 255, 320, 255));
         var uuid = java.util.UUID.fromString("b4f288d7-9574-4a73-8dbf-e4e008d56a23");
-        var entityType = ResourceLocation.parse("born_in_chaos_v1:diamond_termite");
+        var entityType = new ResourceLocation("born_in_chaos_v1:diamond_termite");
         ResourceKey<Level> overworld = ResourceKey.create(Registries.DIMENSION,
-                ResourceLocation.parse("minecraft:overworld"));
+                new ResourceLocation("minecraft:overworld"));
 
         assertFalse(data.registerMineEntity(uuid, entityType, MineManager.MINE_DIMENSION,
                 new BlockPos(300, 1, 1), "node:m042", "chaos"));
@@ -446,13 +446,13 @@ class MineRunDataTest {
         MineRunData data = readyRun();
         data.addOwnedVolume(ownedVolume("active_region", -16, -64, -16, 255, 320, 255));
         var uuid = java.util.UUID.fromString("b4f288d7-9574-4a73-8dbf-e4e008d56a23");
-        data.registerMineEntity(uuid, ResourceLocation.parse("minecraft:zombie"),
+        data.registerMineEntity(uuid, new ResourceLocation("minecraft:zombie"),
                 MineManager.MINE_DIMENSION, new BlockPos(1, 1, 1), "node:m001", "upper");
         data.claimEncounterSite("node:m001");
-        CompoundTag legacy = data.save(new CompoundTag(), null);
+        CompoundTag legacy = data.save(new CompoundTag());
         legacy.putInt("schema", 4);
 
-        MineRunData migrated = MineRunData.load(legacy, null);
+        MineRunData migrated = MineRunData.load(legacy);
 
         assertEquals(9, migrated.schema());
         assertTrue(migrated.mineEntities().isEmpty());
@@ -464,14 +464,14 @@ class MineRunDataTest {
         MineRunData data = readyRun();
         data.addOwnedVolume(ownedVolume("active_region", -16, -64, -16, 255, 320, 255));
         var uuid = java.util.UUID.fromString("b4f288d7-9574-4a73-8dbf-e4e008d56a23");
-        data.registerMineEntity(uuid, ResourceLocation.parse("minecraft:zombie"),
+        data.registerMineEntity(uuid, new ResourceLocation("minecraft:zombie"),
                 MineManager.MINE_DIMENSION, new BlockPos(32, -24, 32), "node:m001", "upper");
         data.claimEncounterSite("node:m001");
-        CompoundTag legacy = data.save(new CompoundTag(), null);
+        CompoundTag legacy = data.save(new CompoundTag());
         legacy.putInt("schema", 5);
         legacy.getList("mineEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0).remove("pos");
 
-        MineRunData migrated = MineRunData.load(legacy, null);
+        MineRunData migrated = MineRunData.load(legacy);
 
         assertEquals(9, migrated.schema());
         assertTrue(migrated.mineEntities().isEmpty());
@@ -481,13 +481,13 @@ class MineRunDataTest {
     @Test
     void malformedMineEntityRecordsAreIgnoredAndTooManyFailClosed() {
         MineRunData data = readyRun();
-        CompoundTag saved = data.save(new CompoundTag(), null);
+        CompoundTag saved = data.save(new CompoundTag());
         ListTag records = new ListTag();
         CompoundTag malformed = new CompoundTag();
         malformed.putString("uuid", "not-a-uuid");
         records.add(malformed);
         saved.put("mineEntities", records);
-        MineRunData loaded = MineRunData.load(saved, null);
+        MineRunData loaded = MineRunData.load(saved);
         assertTrue(loaded.mineEntities().isEmpty());
 
         ListTag oversized = new ListTag();
@@ -495,7 +495,7 @@ class MineRunDataTest {
             oversized.add(new CompoundTag());
         }
         saved.put("mineEntities", oversized);
-        MineRunData capped = MineRunData.load(saved, null);
+        MineRunData capped = MineRunData.load(saved);
         assertEquals(RunStatus.FAILED, capped.status());
         assertTrue(capped.lastError().contains("mine-entity count exceeds"));
         assertTrue(capped.mineEntities().isEmpty());
@@ -503,12 +503,12 @@ class MineRunDataTest {
 
     @Test
     void malformedEncounterClaimDataFailsClosedAndIsBounded() {
-        CompoundTag saved = readyRun().save(new CompoundTag(), null);
+        CompoundTag saved = readyRun().save(new CompoundTag());
         ListTag claims = new ListTag();
         claims.add(new CompoundTag());
         saved.put("encounterSiteClaims", claims);
 
-        MineRunData malformed = MineRunData.load(saved, null);
+        MineRunData malformed = MineRunData.load(saved);
 
         assertEquals(RunStatus.FAILED, malformed.status());
         assertTrue(malformed.lastError().contains("non-string"));
@@ -518,7 +518,7 @@ class MineRunDataTest {
             tooMany.add(StringTag.valueOf("node:m001"));
         }
         saved.put("encounterSiteClaims", tooMany);
-        MineRunData capped = MineRunData.load(saved, null);
+        MineRunData capped = MineRunData.load(saved);
         assertEquals(RunStatus.FAILED, capped.status());
         assertTrue(capped.lastError().contains("claim count exceeds"));
     }
@@ -530,7 +530,7 @@ class MineRunDataTest {
         OwnedVolume valid = ownedVolume("zone", 0, 0, 0, 15, 15, 15);
         OwnedVolume outside = ownedVolume("outside", 250, 0, 0, 270, 15, 15);
         ResourceKey<Level> otherDimension = ResourceKey.create(Registries.DIMENSION,
-                ResourceLocation.parse("minecraft:overworld"));
+                new ResourceLocation("minecraft:overworld"));
         OwnedVolume wrongDimension = new OwnedVolume("wrong", otherDimension,
                 new BlockPos(0, 0, 0), new BlockPos(15, 15, 15));
 
@@ -539,7 +539,7 @@ class MineRunDataTest {
         assertFalse(data.registerSafeZone("station:b", outside));
         assertFalse(data.registerSafeZone("station:c", wrongDimension));
         assertFalse(data.recordMineOre(MineManager.MINE_DIMENSION, new BlockPos(300, 1, 1),
-                ResourceLocation.parse("minecraft:diamond_ore")));
+                new ResourceLocation("minecraft:diamond_ore")));
     }
 
     @Test
@@ -548,14 +548,14 @@ class MineRunDataTest {
         data.addOwnedVolume(ownedVolume("active_region", -16, -64, -16, 255, 320, 255));
         data.registerSafeZone("station:a", ownedVolume("zone", 0, 0, 0, 15, 15, 15));
         data.recordMineOre(MineManager.MINE_DIMENSION, new BlockPos(2, 2, 2),
-                ResourceLocation.parse("minecraft:diamond_ore"));
-        CompoundTag saved = data.save(new CompoundTag(), null);
+                new ResourceLocation("minecraft:diamond_ore"));
+        CompoundTag saved = data.save(new CompoundTag());
         ListTag zones = saved.getList("safeZones", net.minecraft.nbt.Tag.TAG_COMPOUND);
         zones.getCompound(0).putString("runId", "stale-run-id");
         ListTag origins = saved.getList("mineOreOrigins", net.minecraft.nbt.Tag.TAG_COMPOUND);
         origins.getCompound(0).putString("block", "not a valid id");
 
-        MineRunData restored = MineRunData.load(saved, null);
+        MineRunData restored = MineRunData.load(saved);
 
         assertTrue(restored.safeZones().isEmpty());
         assertTrue(restored.mineOreOrigins().isEmpty());
@@ -574,7 +574,7 @@ class MineRunDataTest {
         }
         saved.put("mineOreOrigins", origins);
 
-        MineRunData restored = MineRunData.load(saved, null);
+        MineRunData restored = MineRunData.load(saved);
 
         assertEquals(RunStatus.FAILED, restored.status());
         assertTrue(restored.mineOreOrigins().isEmpty());
@@ -609,7 +609,7 @@ class MineRunDataTest {
         saved.put("pendingGenerationSegments", pending);
         saved.putInt("activeGenerationCursor", MineRunData.MAX_GENERATION_OPERATION_CURSOR + 1);
 
-        MineRunData loaded = MineRunData.load(saved, null);
+        MineRunData loaded = MineRunData.load(saved);
 
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("saved generation progress is invalid"));
@@ -630,7 +630,7 @@ class MineRunDataTest {
         data.noteResetAttempt();
         data.markStatus(RunStatus.RESETTING);
 
-        MineRunData resumed = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData resumed = MineRunData.load(data.save(new CompoundTag()));
 
         // A restart mid-cleanup resumes the same persisted transaction.
         assertEquals(ResetPhase.CLEANING, resumed.resetPhase());
@@ -642,7 +642,7 @@ class MineRunDataTest {
 
         resumed.markResetFinalizing();
         resumed.completeDailyReset("2026-11-03T06:00");
-        MineRunData done = MineRunData.load(resumed.save(new CompoundTag(), null), null);
+        MineRunData done = MineRunData.load(resumed.save(new CompoundTag()));
 
         assertEquals(ResetPhase.NONE, done.resetPhase());
         assertFalse(done.resetInProgress());
@@ -666,7 +666,7 @@ class MineRunDataTest {
 
         assertEquals(ResetPhase.FINALIZING, data.resetPhase());
         assertEquals("2026-11-03T06:00", data.resetDue());
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
         assertEquals(ResetPhase.FINALIZING, restored.resetPhase());
         assertTrue(restored.resetInProgress());
     }
@@ -690,7 +690,7 @@ class MineRunDataTest {
         assertEquals("none yet", readyRun().lastResetFinished(utc));
         String finished = data.lastResetFinished(utc);
         assertTrue(finished.matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d"), finished);
-        assertEquals(finished, MineRunData.load(data.save(new CompoundTag(), null), null).lastResetFinished(utc));
+        assertEquals(finished, MineRunData.load(data.save(new CompoundTag())).lastResetFinished(utc));
 
         // A real scheduled key still updates the dedupe record.
         data.beginDailyReset("2026-11-04T06:00");
@@ -703,7 +703,7 @@ class MineRunDataTest {
         MineRunData data = new MineRunData();
         data.noteResetDueConsumed("2026-11-03T06:00");
 
-        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag()));
 
         assertEquals("2026-11-03T06:00", restored.lastResetDue());
         assertFalse(restored.resetInProgress());
@@ -712,21 +712,21 @@ class MineRunDataTest {
 
     @Test
     void malformedResetStateFailsClosed() {
-        CompoundTag wrongPhaseType = readyRun().save(new CompoundTag(), null);
+        CompoundTag wrongPhaseType = readyRun().save(new CompoundTag());
         wrongPhaseType.putString("resetPhase", "CLEANING");
-        MineRunData loaded = MineRunData.load(wrongPhaseType, null);
+        MineRunData loaded = MineRunData.load(wrongPhaseType);
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("reset phase has the wrong NBT type"));
 
-        CompoundTag outOfRange = readyRun().save(new CompoundTag(), null);
+        CompoundTag outOfRange = readyRun().save(new CompoundTag());
         outOfRange.putInt("resetPhase", 99);
-        loaded = MineRunData.load(outOfRange, null);
+        loaded = MineRunData.load(outOfRange);
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("reset phase is out of range"));
 
-        CompoundTag wrongDueType = readyRun().save(new CompoundTag(), null);
+        CompoundTag wrongDueType = readyRun().save(new CompoundTag());
         wrongDueType.putInt("resetDue", 7);
-        loaded = MineRunData.load(wrongDueType, null);
+        loaded = MineRunData.load(wrongDueType);
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("reset schedule keys have the wrong NBT type"));
     }
@@ -735,19 +735,19 @@ class MineRunDataTest {
     void resetPhaseWithoutARunFailsClosedAndStrayFieldsAreReset() {
         // A live phase with no run to own it is inconsistent: fail closed so
         // staff inspect instead of silently resuming cleanup over nothing.
-        CompoundTag saved = new MineRunData().save(new CompoundTag(), null);
+        CompoundTag saved = new MineRunData().save(new CompoundTag());
         saved.putInt("resetPhase", 1); // CLEANING on an UNINITIALIZED record
-        MineRunData loaded = MineRunData.load(saved, null);
+        MineRunData loaded = MineRunData.load(saved);
         assertEquals(RunStatus.FAILED, loaded.status());
         assertTrue(loaded.lastError().contains("no run to resume"));
 
         // A NONE phase with stray transaction fields is normalized away.
-        CompoundTag stray = readyRun().save(new CompoundTag(), null);
+        CompoundTag stray = readyRun().save(new CompoundTag());
         stray.putInt("resetPhase", 0);
         stray.putString("resetDue", "2026-11-03T06:00");
         stray.putInt("resetCursor", 12);
         stray.putInt("resetAttempts", 3);
-        loaded = MineRunData.load(stray, null);
+        loaded = MineRunData.load(stray);
         assertEquals(RunStatus.READY, loaded.status());
         assertFalse(loaded.resetInProgress());
         assertEquals("", loaded.resetDue());
@@ -757,9 +757,9 @@ class MineRunDataTest {
 
     @Test
     void schemaEightRecordLoadsWithNoResetTransaction() {
-        CompoundTag legacy = readyRun().save(new CompoundTag(), null);
+        CompoundTag legacy = readyRun().save(new CompoundTag());
         legacy.putInt("schema", 8);
-        MineRunData migrated = MineRunData.load(legacy, null);
+        MineRunData migrated = MineRunData.load(legacy);
 
         assertEquals(9, migrated.schema());
         assertEquals(RunStatus.READY, migrated.status());

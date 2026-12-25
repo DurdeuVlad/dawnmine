@@ -27,7 +27,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import org.slf4j.Logger;
 
@@ -274,19 +274,19 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
      * server validation: every recipe sink and every upgrade recipe must
      * resolve, and recipe sinks must produce their declared output item. */
     public static List<String> verifyRecipes(RecipeManager recipes,
-                                             net.minecraft.core.HolderLookup.Provider registries) {
+                                             net.minecraft.core.RegistryAccess registries) {
         List<String> failures = new ArrayList<>();
         for (Material material : active.materials().values()) {
             for (Sink sink : material.sinks()) {
                 if (sink.kind() != SinkKind.RECIPE) continue;
-                Optional<RecipeHolder<?>> holder = recipes.byKey(sink.recipeId());
+                Optional<? extends Recipe<?>> holder = recipes.byKey(sink.recipeId());
                 if (holder.isEmpty()) {
                     failures.add("material " + material.item() + " sink recipe " + sink.recipeId()
                             + " is not registered" + alternativesFor(recipes, registries, sink.output()));
                     continue;
                 }
                 net.minecraft.world.item.Item result =
-                        holder.get().value().getResultItem(registries).getItem();
+                        holder.get().getResultItem(registries).getItem();
                 ResourceLocation resultId = BuiltInRegistries.ITEM.getKey(result);
                 if (!sink.output().equals(resultId)) {
                     failures.add("material " + material.item() + " sink recipe " + sink.recipeId()
@@ -295,14 +295,14 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
             }
         }
         for (Upgrade upgrade : active.upgrades()) {
-            Optional<RecipeHolder<?>> holder = recipes.byKey(upgrade.recipe());
+            Optional<? extends Recipe<?>> holder = recipes.byKey(upgrade.recipe());
             if (holder.isEmpty()) {
                 failures.add("upgrade " + upgrade.id() + " recipe " + upgrade.recipe()
                         + " is not registered" + alternativesFor(recipes, registries, upgrade.output()));
                 continue;
             }
             net.minecraft.world.item.Item result =
-                    holder.get().value().getResultItem(registries).getItem();
+                    holder.get().getResultItem(registries).getItem();
             ResourceLocation resultId = BuiltInRegistries.ITEM.getKey(result);
             if (!upgrade.output().equals(resultId)) {
                 failures.add("upgrade " + upgrade.id() + " recipe " + upgrade.recipe()
@@ -317,16 +317,16 @@ public final class ProgressionGraph extends SimpleJsonResourceReloadListener {
      * output so the graph can be corrected to the pack's real recipe ids
      * instead of guessing. */
     private static String alternativesFor(RecipeManager recipes,
-                                          net.minecraft.core.HolderLookup.Provider registries,
+                                          net.minecraft.core.RegistryAccess registries,
                                           ResourceLocation output) {
         TreeSet<String> producers = new TreeSet<>();
         try {
-            for (RecipeHolder<?> holder : recipes.getRecipes()) {
+            for (Recipe<?> holder : recipes.getRecipes()) {
                 try {
                     net.minecraft.world.item.Item result =
-                            holder.value().getResultItem(registries).getItem();
+                            holder.getResultItem(registries).getItem();
                     if (output.equals(BuiltInRegistries.ITEM.getKey(result))) {
-                        producers.add(holder.id() + " (" + holder.value().getType() + ")");
+                        producers.add(holder.getId() + " (" + holder.getType() + ")");
                     }
                 } catch (RuntimeException ignored) {
                     // Some recipe types cannot answer getResultItem generically; skip them.

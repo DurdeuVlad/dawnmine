@@ -38,7 +38,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent.ServerTickEvent;
 import org.slf4j.Logger;
 
 /**
@@ -197,7 +197,7 @@ public final class MineGenerator {
     }
 
     /** ServerTickEvent.Post handler. Mutations are capped by operation count. */
-    public synchronized void onServerTick(ServerTickEvent.Post event) {
+    public synchronized void onServerTick(ServerTickEvent event) {
         if (event.getServer() != server) {
             return;
         }
@@ -667,7 +667,7 @@ public final class MineGenerator {
                                 + totalColumns + " columns).");
             }
         }
-        int window = pregenWindow(server.getAverageTickTimeNanos(), mine.getChunkSource().getLoadedChunksCount());
+        int window = pregenWindow((long) (server.getAverageTickTime() * 1_000_000L), mine.getChunkSource().getLoadedChunksCount());
         while (pregenRequests.size() < window) {
             Long packed = pregenPriority.pollFirst();
             if (packed == null) {
@@ -1108,7 +1108,7 @@ public final class MineGenerator {
 
     private void recordOreOrigin(ServerLevel mine, BlockPos pos, BlockState expected,
                                  SegmentGeometry.BlockOperation operation) {
-        ResourceLocation blockId = ResourceLocation.parse(operation.blockId());
+        ResourceLocation blockId = new ResourceLocation(operation.blockId());
         if (!mine.getBlockState(pos).equals(expected)
                 || !manager.data().recordMineOre(mine, pos, blockId)) {
             throw new IllegalStateException("could not register generated ore provenance for "
@@ -1156,7 +1156,7 @@ public final class MineGenerator {
                             + operation.blockId(), e);
                 }
             }
-            ResourceLocation blockId = ResourceLocation.parse(operation.blockId());
+            ResourceLocation blockId = new ResourceLocation(operation.blockId());
             Block block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(blockId);
             if (block == null || block == Blocks.AIR && !"minecraft:air".equals(operation.blockId())) {
                 throw new IllegalStateException("unknown hub marker block " + blockId);
@@ -1164,7 +1164,7 @@ public final class MineGenerator {
             return block.defaultBlockState();
         }
         if (kind == SegmentGeometry.BlockKind.ORE) {
-            ResourceLocation blockId = ResourceLocation.parse(operation.blockId());
+            ResourceLocation blockId = new ResourceLocation(operation.blockId());
             return pinnedOres.blockState(pinnedOres.entry(blockId)
                     .orElseThrow(() -> new IllegalStateException("unregistered ore catalog id " + blockId)));
         }

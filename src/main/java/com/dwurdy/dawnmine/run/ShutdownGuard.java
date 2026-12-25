@@ -8,7 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.fml.util.ObfuscationReflectionHelper;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import org.slf4j.Logger;
 
 /**
@@ -25,9 +25,10 @@ public final class ShutdownGuard {
     private static final long WAIT_NANOS = 30_000_000_000L;
     private static final long POLL_NANOS = 100_000L;
     private static final int MIN_VIEW_DISTANCE = 2;
-    /** The chunks of a world in any state of completion, and those already given up but not saved; not public. */
-    private static final Field CHUNKS = ObfuscationReflectionHelper.findField(ChunkMap.class, "updatingChunkMap");
-    private static final Field LEAVING = ObfuscationReflectionHelper.findField(ChunkMap.class, "pendingUnloads");
+    /** The chunks of a world in any state of completion, and those already given up but not saved; not public.
+     * SRG names of updatingChunkMap and pendingUnloads: Forge 1.20.1 runs on those, and translates them in development. */
+    private static final Field CHUNKS = ObfuscationReflectionHelper.findField(ChunkMap.class, "f_140129_");
+    private static final Field LEAVING = ObfuscationReflectionHelper.findField(ChunkMap.class, "f_140131_");
 
     private ShutdownGuard() {}
 
@@ -84,7 +85,7 @@ public final class ShutdownGuard {
         int count = 0;
         for (Field map : new Field[] {CHUNKS, LEAVING}) {
             for (Object holder : ((Map<?, ?>) map.get(level.getChunkSource().chunkMap)).values()) {
-                if (!((ChunkHolder) holder).isReadyForSaving()) {
+                if (!((ChunkHolder) holder).getChunkToSave().isDone()) {
                     count++;
                 }
             }

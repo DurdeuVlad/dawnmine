@@ -18,7 +18,7 @@ import org.slf4j.Logger;
 public final class SpawnStructure {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation SPAWN_HUB_ID =
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "spawn_hub");
+            new ResourceLocation("dawnmine", "spawn_hub");
 
     /** Anchor corner admins must align their structure-block save region to:
      * the hub's southwest floor corner, one block below the walkable floor

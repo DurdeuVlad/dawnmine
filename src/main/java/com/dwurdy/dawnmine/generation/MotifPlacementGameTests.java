@@ -11,8 +11,8 @@ import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Live proof for the procedural motif pass on a prepared run:
  * placements replay deterministically, never occupy a shared walk cell,
@@ -116,7 +116,7 @@ public final class MotifPlacementGameTests {
                 }
                 if (op.kind() == SegmentGeometry.BlockKind.ORE) {
                     helper.assertTrue(catalog.entry(
-                                    net.minecraft.resources.ResourceLocation.parse(op.blockId()))
+                                    new net.minecraft.resources.ResourceLocation(op.blockId()))
                                     .isPresent(),
                             "ore_slot resolved to uncatalogued " + op.blockId());
                     oreOps++;

@@ -12,9 +12,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Behavioral coverage for {@link TeleporterManager}: every assertion calls
@@ -124,7 +124,7 @@ public final class TeleporterGameTests {
                                 new net.minecraft.world.phys.Vec3(
                                         pos.getX(), pos.getY(), pos.getZ()),
                                 net.minecraft.core.Direction.UP, pos));
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event);
         helper.assertTrue(event.isCanceled(),
                 "offhand click on the hub barrel was not cancelled");
         helper.assertTrue(event.getCancellationResult()
