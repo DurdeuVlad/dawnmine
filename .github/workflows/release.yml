@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.0.0-mc1.20.1 tests the mod, publishes the GitHub
+# Pushing a tag such as v1.0.1-mc1.20.1 tests the mod, publishes the GitHub
 # release and uploads the jar to CurseForge. The notes are docs/releases/<tag without v>.md.
 
 on:
