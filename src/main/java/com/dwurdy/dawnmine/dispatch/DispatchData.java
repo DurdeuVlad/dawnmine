@@ -1,17 +1,23 @@
 package com.dwurdy.dawnmine.dispatch;
 
+import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -21,6 +27,7 @@ public final class DispatchData extends SavedData {
     public static final int SLOT_COUNT = 54;
     private static final int SCHEMA = 1;
     private static final int MAX_LOCKERS = 10_000;
+    private static final int DATA_VERSION_1_20_1 = 3465;
 
     private final Map<UUID, List<ItemStack>> lockers = new HashMap<>();
     /** Saved stacks that do not parse here, usually because their mod was removed. They stay in the
@@ -109,14 +116,14 @@ public final class DispatchData extends SavedData {
                         throw new IllegalArgumentException("invalid slot entry");
                     }
                     occupied[slot] = true;
-                    ItemStack.parse(registries, item.getCompound("item")).ifPresentOrElse(
+                    readStack(registries, item.getCompound("item")).ifPresentOrElse(
                             stack -> contents.set(slot, stack), () -> data.keepUnreadable(owner, item));
                 }
                 for (Tag rawItem : player.getList("unreadable", Tag.TAG_COMPOUND)) {
                     CompoundTag item = (CompoundTag) rawItem;
                     int free = freeSlot(contents, item.getInt("slot"));
-                    java.util.Optional<ItemStack> stack = free < 0 ? java.util.Optional.empty()
-                            : ItemStack.parse(registries, item.getCompound("item"));
+                    Optional<ItemStack> stack = free < 0 ? Optional.empty()
+                            : readStack(registries, item.getCompound("item"));
                     stack.ifPresentOrElse(readable -> contents.set(free, readable),
                             () -> data.keepUnreadable(owner, item));
                 }
@@ -129,6 +136,25 @@ public final class DispatchData extends SavedData {
             data.unsupportedData = tag.copy();
         }
         return data;
+    }
+
+    /** Empty for a stack that does not exist here, usually because its mod was removed. */
+    private static Optional<ItemStack> readStack(HolderLookup.Provider registries, CompoundTag item) {
+        return ItemStack.parse(registries, currentFormat(item));
+    }
+
+    /**
+     * Minecraft 1.20.5 changed how a stack is saved: "Count" became "count" and "tag" became
+     * "components". It converts its own files, but not those of mods, and reads an old stack as a
+     * single plain item. Dawnmine for 1.20.1 writes the old form, so a locker from a 1.20.1 world goes
+     * through the same conversion here as the player's inventory does. The old form is told by its
+     * "Count"; decided per stack, because unreadable stacks stay in the file as they were.
+     */
+    static CompoundTag currentFormat(CompoundTag item) {
+        if (!item.contains("Count", Tag.TAG_ANY_NUMERIC) || item.contains("count")) return item;
+        return (CompoundTag) DataFixers.getDataFixer().update(References.ITEM_STACK,
+                new Dynamic<Tag>(NbtOps.INSTANCE, item.copy()), DATA_VERSION_1_20_1,
+                SharedConstants.getCurrentVersion().getDataVersion().getVersion()).getValue();
     }
 
     private void keepUnreadable(UUID owner, CompoundTag item) {
