@@ -46,7 +46,10 @@ public final class OreBreakAudit {
             Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
     private static final Set<String> BREAK_HOOK_METHODS = Set.of(
             "onDestroyedByPlayer", "playerDestroy", "playerWillDestroy", "spawnAfterBreak",
-            "dropResources", "getDrops", "getDroppedStacks");
+            "dropResources", "getDrops", "getDroppedStacks",
+            // On a released Forge 1.20.1 server Minecraft's own methods have SRG names:
+            // playerDestroy, playerWillDestroy, spawnAfterBreak, getDrops.
+            "m_6240_", "m_5707_", "m_213646_", "m_49635_");
 
     private OreBreakAudit() { }
 

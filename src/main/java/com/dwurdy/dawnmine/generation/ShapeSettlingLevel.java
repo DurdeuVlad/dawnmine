@@ -27,7 +27,9 @@ final class ShapeSettlingLevel {
         this.level = level;
         this.view = (WorldGenLevel) Proxy.newProxyInstance(WorldGenLevel.class.getClassLoader(),
                 new Class<?>[] {WorldGenLevel.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("getChunk") && args.length == 1 && args[0] instanceof BlockPos pos) {
+                    // Told apart by its types: a released server does not call this method "getChunk".
+                    if (method.getReturnType() == ChunkAccess.class && args.length == 1
+                            && args[0] instanceof BlockPos pos) {
                         return chunkAt(pos);
                     }
                     try {
