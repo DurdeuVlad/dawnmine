@@ -67,7 +67,7 @@ public final class DispatchGameTests {
     private static CompoundTag lockerSlot(int slot, String item) {
         CompoundTag stack = new CompoundTag();
         stack.putString("id", item);
-        stack.putInt("count", 1);
+        stack.putByte("Count", (byte) 1);
         CompoundTag tag = new CompoundTag();
         tag.putInt("slot", slot);
         tag.put("item", stack);
