@@ -176,7 +176,9 @@ if (System.getenv('CURSEFORGE_TOKEN') && findProperty('curseforge_project_id')) 
         // server; the client tag lets single-player packs find the file.
         mainFile.addEnvironment('Server')
         mainFile.addEnvironment('Client')
-        mainFile.addOptional('yungs-better-mineshafts')
+        // Slugs differ from the 1.21.1 line, and CurseForge refuses the upload if one
+        // is wrong. Checked against the live project pages on 2026-12-25.
+        mainFile.addOptional('yungs-better-mineshafts-forge')
         mainFile.addOptional('yungs-better-dungeons')
         mainFile.addOptional('repurposed-structures')
         mainFile.addOptional('yungs-api')
