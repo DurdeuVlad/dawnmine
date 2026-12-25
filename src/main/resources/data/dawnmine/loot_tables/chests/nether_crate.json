@@ -52,19 +52,13 @@
       "name": "main"
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "born_in_chaos_v1"
-        }
-      ],
       "name": "dawnmine_born_in_chaos_v1",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 2,
-          "name": "born_in_chaos_v1:pieceofdarkmetal",
+          "name": "dawnmine:crate_loot/born_in_chaos_v1/pieceofdarkmetal",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -74,7 +68,8 @@
                 "max": 2
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",

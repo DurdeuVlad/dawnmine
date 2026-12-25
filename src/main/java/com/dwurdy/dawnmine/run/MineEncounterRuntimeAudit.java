@@ -24,7 +24,6 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -39,18 +38,18 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraftforge.common.MinecraftForge;
 
 /** Isolated, opt-in exact-pack audit for native infected-ore encounters inside the mine. */
 public final class MineEncounterRuntimeAudit {
     private static final String TEMPORARY_WORLD_NAME = "dawnmine-m4a-hook-callback-audit";
-    private static final ResourceLocation DIAMOND_TERMITE = ResourceLocation.parse(
+    private static final ResourceLocation DIAMOND_TERMITE = new ResourceLocation(
             "born_in_chaos_v1:diamond_termite");
-    private static final ResourceLocation TERMITE_SHARD = ResourceLocation.parse(
+    private static final ResourceLocation TERMITE_SHARD = new ResourceLocation(
             "born_in_chaos_v1:diamond_termite_shard");
     private static final List<ResourceLocation> INFECTED_ORES = List.of(
-            ResourceLocation.parse("born_in_chaos_v1:infected_diamond_ore"),
-            ResourceLocation.parse("born_in_chaos_v1:infected_deepslate_diamond_ore"));
+            new ResourceLocation("born_in_chaos_v1:infected_diamond_ore"),
+            new ResourceLocation("born_in_chaos_v1:infected_deepslate_diamond_ore"));
 
     private MineEncounterRuntimeAudit() { }
 
@@ -87,7 +86,7 @@ public final class MineEncounterRuntimeAudit {
 
         var missingEntityComposition = new MineEncounterCatalog.Composition("m4a_missing_entity_audit", 1,
                 "unknown entity fixture", "skip the composition", 1, List.of(
-                        new MineEncounterCatalog.EntityCount(ResourceLocation.parse(
+                        new MineEncounterCatalog.EntityCount(new ResourceLocation(
                                 "dawnmine:m4a_audit_entity_that_does_not_exist"), 1)), List.of());
         if (!MineEncounterManager.canResolveRequests(mine, missingEntityComposition)) {
             evidence.add("missing runtime entity: composition rejected without substitute");
@@ -97,7 +96,7 @@ public final class MineEncounterRuntimeAudit {
 
         MineManager manager = MineManager.get(mine.getServer());
         MineRunData data = manager.data();
-        var original = data.snapshot(mine.registryAccess());
+        var original = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         BlockPos base = new BlockPos(320, 90, 320);
         OwnedVolume owned = new OwnedVolume("m4a_runtime_audit", MineManager.MINE_DIMENSION,
@@ -111,15 +110,14 @@ public final class MineEncounterRuntimeAudit {
         Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
         Set<UUID> createdAuditDrops = new java.util.HashSet<>();
         try {
-            var cookie = CommonListenerCookie.createInitial(
-                    new GameProfile(UUID.randomUUID(), "mine-encounter-audit"), false);
-            player = new ServerPlayer(mine.getServer(), mine, cookie.gameProfile(), cookie.clientInformation()) {
+            player = new ServerPlayer(mine.getServer(), mine,
+                    new GameProfile(UUID.randomUUID(), "mine-encounter-audit")) {
                 @Override public boolean isSpectator() { return false; }
                 @Override public boolean isCreative() { return false; }
             };
             connection = new Connection(PacketFlow.SERVERBOUND);
             new EmbeddedChannel(connection);
-            new ServerGamePacketListenerImpl(mine.getServer(), connection, player, cookie);
+            new ServerGamePacketListenerImpl(mine.getServer(), connection, player);
             player.setGameMode(GameType.SURVIVAL);
             mine.getChunkAt(base);
             data.beginNewRun("m4a-runtime-audit-" + UUID.randomUUID(), 1, 0x4d3441L,
@@ -197,7 +195,7 @@ public final class MineEncounterRuntimeAudit {
             removeAuditDrops(mine, createdAuditDrops);
             restoreBlocks(mine, originalBlocks);
             if (connection != null) connection.disconnect(Component.literal("M4a exact-pack audit complete"));
-            data.restoreSnapshot(original, mine.registryAccess());
+            data.restoreSnapshot(original);
         }
         return new Result(completed, evidence, failures);
     }
@@ -247,7 +245,7 @@ public final class MineEncounterRuntimeAudit {
 
         BlockPos capCenter = new BlockPos(800, 90, 800);
         preparePlatform(mine, originalBlocks, capCenter, true);
-        ResourceLocation fixtureId = ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton");
+        ResourceLocation fixtureId = new ResourceLocation("born_in_chaos_v1:decrepit_skeleton");
         var fixtureType = BuiltInRegistries.ENTITY_TYPE.getOptional(fixtureId).orElse(null);
         if (fixtureType == null) {
             failures.add("could not create runtime entity fixture for upper-region population cap test");
@@ -291,10 +289,10 @@ public final class MineEncounterRuntimeAudit {
         boolean totalFixtures = addEncounterFixtures(mine, data, fixtureType, "upper", 8,
                         new BlockPos(800, 90, 800))
                 && addEncounterFixtures(mine, data, BuiltInRegistries.ENTITY_TYPE.getOptional(
-                        ResourceLocation.parse("born_in_chaos_v1:bone_imp")).orElse(null), "middle", 12,
+                        new ResourceLocation("born_in_chaos_v1:bone_imp")).orElse(null), "middle", 12,
                         new BlockPos(830, 90, 800))
                 && addEncounterFixtures(mine, data, BuiltInRegistries.ENTITY_TYPE.getOptional(
-                        ResourceLocation.parse("born_in_chaos_v1:bone_imp")).orElse(null), "chaos", 8,
+                        new ResourceLocation("born_in_chaos_v1:bone_imp")).orElse(null), "chaos", 8,
                         new BlockPos(870, 90, 800));
         long fullPopulation = data.mineEntities().stream()
                 .filter(origin -> origin.runId().equals(data.runId())).count();
@@ -327,7 +325,7 @@ public final class MineEncounterRuntimeAudit {
         BlockPos center = new BlockPos(500, 90, 500);
         preparePlatform(mine, originalBlocks, center, true);
         var type = BuiltInRegistries.ENTITY_TYPE.getOptional(
-                ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton")).orElse(null);
+                new ResourceLocation("born_in_chaos_v1:decrepit_skeleton")).orElse(null);
         if (type == null) {
             failures.add("decrepit skeleton entity for combat reward audit is unavailable");
             return cases;
@@ -355,7 +353,7 @@ public final class MineEncounterRuntimeAudit {
                 return cases;
             }
             player.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0.0F, 0.0F);
-            // Post the real NeoForge death callback with a direct player damage
+            // Post the real Forge death callback with a direct player damage
             // source. Calling hurt() triggers third-party Werewolves sync for
             // this offline audit player, which requires a real modded client.
             postAuditDeath(mob, playerAttack);
@@ -462,7 +460,7 @@ public final class MineEncounterRuntimeAudit {
             var constructor = MineEncounterManager.class.getDeclaredConstructor();
             constructor.setAccessible(true);
             constructor.newInstance().onTrackedMobDeath(
-                    new net.neoforged.neoforge.event.entity.living.LivingDeathEvent(mob, source));
+                    new net.minecraftforge.event.entity.living.LivingDeathEvent(mob, source));
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Could not invoke the mine death listener audit", exception);
         }

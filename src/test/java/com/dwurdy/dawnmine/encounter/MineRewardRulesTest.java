@@ -15,11 +15,11 @@ import org.junit.jupiter.api.Test;
 class MineRewardRulesTest {
     private static final BlockPos POS = new BlockPos(10, 20, 30);
     private static final MineRewardCatalog.Reward REWARD = new MineRewardCatalog.Reward(
-            "upper", ResourceLocation.parse("minecraft:raw_iron"), 2_000, 1, 1, "purpose", "source and sink");
+            "upper", new ResourceLocation("minecraft:raw_iron"), 2_000, 1, 1, "purpose", "source and sink");
 
     private static MineEntityOrigin origin(String runId, ResourceKey<Level> dimension) {
         return new MineEntityOrigin(UUID.randomUUID(), runId,
-                ResourceLocation.parse("born_in_chaos_v1:decrepit_skeleton"), dimension,
+                new ResourceLocation("born_in_chaos_v1:decrepit_skeleton"), dimension,
                 POS, "encounter:upper_lone_pursuer:node-1", "upper");
     }
 

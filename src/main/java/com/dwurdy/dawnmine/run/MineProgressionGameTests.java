@@ -1,12 +1,12 @@
 package com.dwurdy.dawnmine.run;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import com.dwurdy.dawnmine.generation.OreCatalog;
 import com.dwurdy.dawnmine.gametest.MockServerPlayers;
 import com.dwurdy.dawnmine.progression.ProgressionGraph;
 import java.time.LocalDate;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -17,8 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * M6 progression-economy invariants: banked materials live outside
@@ -53,7 +53,7 @@ public final class MineProgressionGameTests {
         ServerLevel level = helper.getLevel();
         MineManager manager = MineManager.get(level.getServer());
         MineRunData data = manager.data();
-        CompoundTag snapshot = data.snapshot(level.registryAccess());
+        CompoundTag snapshot = data.snapshot();
         try {
             // GameTestServer runs the flat preset, so the custom mine
             // dimension is absent and manager.initialize() cannot produce a
@@ -91,15 +91,14 @@ public final class MineProgressionGameTests {
                             && after.getItem(13).is(Items.DIAMOND),
                     "run reset touched stored diamonds");
 
-            HolderLookup.Provider registries = level.registryAccess();
-            CompoundTag saved = data.save(new CompoundTag(), registries);
-            MineRunData restored = MineRunData.load(saved, registries);
-            helper.assertValueEqual(restored.runId(), data.runId(), "new run id lost across save/load");
+            CompoundTag saved = data.save(new CompoundTag());
+            MineRunData restored = MineRunData.load(saved);
+            GameTestValues.assertValueEqual(helper, restored.runId(), data.runId(), "new run id lost across save/load");
             helper.assertTrue(restored.mineEntities().isEmpty()
                             && restored.checkpointStations().isEmpty(),
                     "run-scoped state reappeared after save/load");
         } finally {
-            data.restoreSnapshot(snapshot, level.registryAccess());
+            data.restoreSnapshot(snapshot);
         }
         helper.succeed();
     }
@@ -109,7 +108,7 @@ public final class MineProgressionGameTests {
         ServerLevel level = helper.getLevel();
         MineManager manager = MineManager.get(level.getServer());
         MineRunData data = manager.data();
-        CompoundTag snapshot = data.snapshot(level.registryAccess());
+        CompoundTag snapshot = data.snapshot();
         try {
             // Same GameTestServer limitation as above: begin the run and its
             // owned volume directly instead of manager.initialize().
@@ -119,7 +118,7 @@ public final class MineProgressionGameTests {
                     new BlockPos(1000, level.getMaxBuildHeight(), 1000)));
             data.markStatus(RunStatus.READY);
             UUID mob = UUID.randomUUID();
-            ResourceLocation type = ResourceLocation.parse("minecraft:zombie");
+            ResourceLocation type = new ResourceLocation("minecraft:zombie");
             helper.assertTrue(data.registerMineEntity(mob, type, MineManager.MINE_DIMENSION,
                     new BlockPos(8, 70, 8), "encounter:m6_test:m6_node", "upper"),
                     "could not register the reward fixture entity");
@@ -138,7 +137,7 @@ public final class MineProgressionGameTests {
             helper.assertFalse(data.claimMineReward(mob),
                     "a stale pre-reset entity claimed a reward in the new run");
         } finally {
-            data.restoreSnapshot(snapshot, level.registryAccess());
+            data.restoreSnapshot(snapshot);
         }
         helper.succeed();
     }
@@ -193,7 +192,7 @@ public final class MineProgressionGameTests {
             for (ProgressionGraph.Source source : material.sources()) {
                 if (source.kind() != ProgressionGraph.SourceKind.MINING) continue;
                 net.minecraft.resources.ResourceLocation block =
-                        ResourceLocation.parse(source.ref().substring(6));
+                        new ResourceLocation(source.ref().substring(6));
                 helper.assertTrue(ores.entries().containsKey(block),
                         "progression mines " + block + " which is not catalogued");
             }

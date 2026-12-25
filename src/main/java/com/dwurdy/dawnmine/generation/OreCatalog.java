@@ -38,9 +38,9 @@ import org.slf4j.Logger;
 public final class OreCatalog extends SimpleJsonResourceReloadListener {
     private static final Logger LOGGER = LogUtils.getLogger();
     static final List<TagKey<Block>> ORE_TAGS = List.of(
-            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", "ores")),
-            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", "ores/silver")),
-            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("fungidelight", "truffle_ore")));
+            TagKey.create(Registries.BLOCK, new ResourceLocation("forge", "ores")),
+            TagKey.create(Registries.BLOCK, new ResourceLocation("forge", "ores/silver")),
+            TagKey.create(Registries.BLOCK, new ResourceLocation("fungidelight", "truffle_ore")));
     /** The catalog exactly as the data packs declare it. */
     private static volatile OreCatalogSnapshot declared = OreCatalogSnapshot.empty();
     /** The declared catalog fitted to the installed mods; the one every consumer reads. */
@@ -185,17 +185,17 @@ public final class OreCatalog extends SimpleJsonResourceReloadListener {
                 JsonArray ores = root.getAsJsonArray("ores");
                 for (JsonElement value : ores) {
                     JsonObject json = value.getAsJsonObject();
-                    ResourceLocation id = ResourceLocation.parse(json.get("block").getAsString());
+                    ResourceLocation id = new ResourceLocation(json.get("block").getAsString());
                     Kind kind = Kind.parse(json.has("kind") ? json.get("kind").getAsString() : "resource");
                     ResourceLocation encounterEntity = json.has("encounter_entity")
-                            ? ResourceLocation.parse(json.get("encounter_entity").getAsString()) : null;
+                            ? new ResourceLocation(json.get("encounter_entity").getAsString()) : null;
                     Entry entry = new Entry(id, Tier.parse(json.get("tier").getAsString()),
                             json.get("weight").getAsInt(), json.get("max_vein_size").getAsInt(),
                             kind,
                             json.get("requires_correct_tool").getAsBoolean(),
-                            ResourceLocation.parse(json.get("minimum_tested_tool").getAsString()),
+                            new ResourceLocation(json.get("minimum_tested_tool").getAsString()),
                             json.getAsJsonArray("native_drop_items").asList().stream()
-                                    .map(JsonElement::getAsString).map(ResourceLocation::parse).toList(),
+                                    .map(JsonElement::getAsString).map(ResourceLocation::new).toList(),
                             encounterEntity);
                     if (entries.putIfAbsent(id, entry) != null) {
                         errors.add("duplicate catalog entry " + id);

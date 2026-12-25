@@ -1,36 +1,52 @@
 name: Release
 
+# Pushing a tag such as v1.0.0-mc1.20.1 tests the mod, publishes the GitHub
+# release and uploads the jar to CurseForge. The notes are docs/releases/<tag without v>.md.
+
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*-mc1.20.1']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  curseforge:
+  test:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check that the tag, the mod version and the notes agree
+        run: |
+          VERSION=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          test "$GITHUB_REF_NAME" = "v$VERSION-mc1.20.1" || { echo "Tag $GITHUB_REF_NAME does not match mod_version $VERSION"; exit 1; }
+          NOTES="docs/releases/$VERSION-mc1.20.1.md"
+          test -s "$NOTES" || { echo "Missing $NOTES"; exit 1; }
+          mkdir -p build && cp "$NOTES" build/curseforge-changelog.md
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Extract release notes as CurseForge changelog
-        env:
-          NOTES: ${{ github.event.release.body }}
-        run: mkdir -p build && printf '%s' "$NOTES" > build/curseforge-changelog.md
+      - name: Resolve dependencies (retried on mirror errors)
+        run: bash .github/scripts/gradle-retry.sh compileJava
 
-      # gradlew is committed on Windows without the exec bit; guard so a
-      # plain checkout always runs the wrapper.
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
-
-      - name: Build and publish to CurseForge
+      - name: Publish to CurseForge
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: ./gradlew build curseforge -Pcurseforge_project_id=1787774
+        run: ./gradlew assemble curseforge -Pcurseforge_project_id=1787774
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" build/libs/dawnmine-*.jar --verify-tag --latest=false
+          --title "Dawnmine $VERSION for Minecraft 1.20.1 (Forge)" --notes-file build/curseforge-changelog.md

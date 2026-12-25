@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -20,12 +19,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Server-side M1 lifecycle/admin tests. Registered only when the game test
- * system is enabled (dev gameTestServer run or -Dneoforge.enableGameTest).
+ * system is enabled (dev gameTestServer run or -Dforge.enableGameTest).
  * They use server-side fake players as stand-ins for real sessions.
  *
  * <p>The vanilla GameTestServer bakes the FLAT preset, so mod datapack
@@ -84,7 +83,7 @@ public class MineLifecycleGameTests {
         MineRunData a = manager.resolveRunFor(alice);
         MineRunData b = manager.resolveRunFor(bob);
         helper.assertTrue(a == b, "players resolved to different run records");
-        helper.assertValueEqual(a.runId(), b.runId(), "run id differs between two players");
+        GameTestValues.assertValueEqual(helper, a.runId(), b.runId(), "run id differs between two players");
         helper.assertTrue(a.seed() == b.seed(), "run seed differs between players");
         if (manager.mineLevel() != null) {
             helper.assertTrue(manager.data().status() == RunStatus.READY,
@@ -103,8 +102,8 @@ public class MineLifecycleGameTests {
         String firstRun = manager.data().runId();
         int volumes = manager.data().ownedVolumes().size();
         List<MineManager.Step> second = manager.initialize();
-        helper.assertValueEqual(manager.data().runId(), firstRun, "re-init changed run id");
-        helper.assertValueEqual(manager.data().ownedVolumes().size(), volumes,
+        GameTestValues.assertValueEqual(helper, manager.data().runId(), firstRun, "re-init changed run id");
+        GameTestValues.assertValueEqual(helper, manager.data().ownedVolumes().size(), volumes,
                 "re-init duplicated owned volumes");
         if (manager.mineLevel() != null) {
             helper.assertTrue(second.get(0).detail().contains("already initialized"),
@@ -123,7 +122,7 @@ public class MineLifecycleGameTests {
         MineManager manager = MineManager.get(level.getServer());
         manager.data().markStatus(RunStatus.UNINITIALIZED);
         MineManager.EnterOutcome outcome = manager.enter(fakePlayer(helper));
-        helper.assertValueEqual(outcome.result(), MineManager.EnterResult.NOT_READY,
+        GameTestValues.assertValueEqual(helper, outcome.result(), MineManager.EnterResult.NOT_READY,
                 "entry allowed before initialization");
         manager.initialize(); // restore for later tests
         helper.succeed();
@@ -137,14 +136,14 @@ public class MineLifecycleGameTests {
         ServerLevel mine = manager.mineLevel();
         if (mine == null) {
             // dimension absent: initialization must fail safely and entry stay closed
-            helper.assertValueEqual(manager.data().status(), RunStatus.FAILED,
+            GameTestValues.assertValueEqual(helper, manager.data().status(), RunStatus.FAILED,
                     "setup without dimension did not fail safely");
-            helper.assertValueEqual(manager.enter(fakePlayer(helper)).result(),
+            GameTestValues.assertValueEqual(helper, manager.enter(fakePlayer(helper)).result(),
                     MineManager.EnterResult.NOT_READY, "entry allowed without a ready mine");
         } else {
             // vandalize the pad, then confirm entry is refused
             mine.setBlock(MineManager.ARRIVAL.below(), Blocks.AIR.defaultBlockState(), 3);
-            helper.assertValueEqual(manager.enter(fakePlayer(helper)).result(),
+            GameTestValues.assertValueEqual(helper, manager.enter(fakePlayer(helper)).result(),
                     MineManager.EnterResult.ARRIVAL_UNSAFE, "entry allowed onto a broken pad");
             manager.recoverRepair();
         }
@@ -158,7 +157,7 @@ public class MineLifecycleGameTests {
         manager.initialize();
         ServerPlayer player = fakePlayer(helper);
         if (manager.mineLevel() == null) {
-            helper.assertValueEqual(manager.enter(player).result(), MineManager.EnterResult.NOT_READY,
+            GameTestValues.assertValueEqual(helper, manager.enter(player).result(), MineManager.EnterResult.NOT_READY,
                     "entry allowed without a ready mine");
         } else {
             MineManager.EnterOutcome outcome = manager.enter(player);
@@ -167,7 +166,7 @@ public class MineLifecycleGameTests {
                     "player not in mine dimension after enter");
             helper.assertTrue(manager.isOwned(player.level() instanceof ServerLevel sl ? sl : level,
                     player.blockPosition()), "arrival is outside recorded mine-owned volumes");
-            helper.assertValueEqual(manager.leave(player), MineManager.LeaveResult.LEFT,
+            GameTestValues.assertValueEqual(helper, manager.leave(player), MineManager.LeaveResult.LEFT,
                     "leave did not move the player out");
             helper.assertFalse(player.level().dimension().equals(MineManager.MINE_DIMENSION),
                     "player still in mine after leave");
@@ -184,7 +183,7 @@ public class MineLifecycleGameTests {
         ServerLevel level = helper.getLevel();
         MineManager manager = MineManager.get(level.getServer());
         MineRunData data = manager.data();
-        CompoundTag snapshot = MineRunDataTestSupport.snapshot(data, level.registryAccess());
+        CompoundTag snapshot = MineRunDataTestSupport.snapshot(data);
         try {
             manager.initialize();
             String previousRun = data.runId();
@@ -193,13 +192,13 @@ public class MineLifecycleGameTests {
             var previousSegments = java.util.Set.copyOf(data.completedGenerationSegments());
             data.markStatus(RunStatus.INITIALIZING);
             manager.onServerStarted();
-            helper.assertValueEqual(data.status(), RunStatus.FAILED,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.FAILED,
                     "interrupted init was not flagged for recovery");
             List<MineManager.Step> steps = manager.recoverRepair();
             if (manager.mineLevel() == null) {
                 helper.assertFalse(steps.stream().allMatch(MineManager.Step::ok),
                         "recovery claimed success without the mine dimension");
-                helper.assertValueEqual(data.status(), RunStatus.FAILED,
+                GameTestValues.assertValueEqual(helper, data.status(), RunStatus.FAILED,
                         "failed recovery did not stay in a safe state");
             } else {
                 helper.assertTrue(steps.stream().allMatch(MineManager.Step::ok),
@@ -209,14 +208,14 @@ public class MineLifecycleGameTests {
                 // FAILED while it runs); both leave a persisted transaction that
                 // locks entry until owned terrain is restored.
                 helper.assertTrue(data.resetInProgress(), "cleanup transaction was not persisted");
-                helper.assertValueEqual(data.runId(), previousRun, "recovery replaced the old run early");
+                GameTestValues.assertValueEqual(helper, data.runId(), previousRun, "recovery replaced the old run early");
                 helper.assertTrue(data.seed() == previousSeed, "recovery replaced the seed before cleanup");
                 helper.assertTrue(previousVolumes.equals(data.ownedVolumes()), "old ownership was discarded");
                 helper.assertTrue(previousSegments.equals(new java.util.HashSet<>(data.completedGenerationSegments())),
                         "old generation receipts were discarded before cleanup");
                 ServerPlayer player = fakePlayer(helper);
                 try {
-                    helper.assertValueEqual(manager.enter(player).result(), MineManager.EnterResult.NOT_READY,
+                    GameTestValues.assertValueEqual(helper, manager.enter(player).result(), MineManager.EnterResult.NOT_READY,
                             "entry opened before failed terrain was cleaned");
                 } finally {
                     level.getServer().getPlayerList().remove(player);
@@ -224,7 +223,7 @@ public class MineLifecycleGameTests {
             }
         } finally {
             // No cleanup tick runs inside this synchronous test callback.
-            MineRunDataTestSupport.restore(data, snapshot, level.registryAccess());
+            MineRunDataTestSupport.restore(data, snapshot);
         }
         helper.succeed();
     }
@@ -235,15 +234,14 @@ public class MineLifecycleGameTests {
         MineManager manager = MineManager.get(level.getServer());
         manager.initialize();
         MineRunData original = manager.data();
-        HolderLookup.Provider registries = level.registryAccess();
-        CompoundTag saved = original.save(new CompoundTag(), registries);
-        MineRunData restored = MineRunData.load(saved, registries);
-        helper.assertValueEqual(restored.runId(), original.runId(), "runId lost in save/load");
+        CompoundTag saved = original.save(new CompoundTag());
+        MineRunData restored = MineRunData.load(saved);
+        GameTestValues.assertValueEqual(helper, restored.runId(), original.runId(), "runId lost in save/load");
         helper.assertTrue(restored.seed() == original.seed(), "seed lost in save/load");
-        helper.assertValueEqual(restored.status(), original.status(), "status lost in save/load");
-        helper.assertValueEqual(restored.ownedVolumes().size(), original.ownedVolumes().size(),
+        GameTestValues.assertValueEqual(helper, restored.status(), original.status(), "status lost in save/load");
+        GameTestValues.assertValueEqual(helper, restored.ownedVolumes().size(), original.ownedVolumes().size(),
                 "owned volumes lost in save/load");
-        helper.assertValueEqual(restored.dayId(), original.dayId(), "dayId lost in save/load");
+        GameTestValues.assertValueEqual(helper, restored.dayId(), original.dayId(), "dayId lost in save/load");
         helper.succeed();
     }
 
@@ -299,7 +297,7 @@ public class MineLifecycleGameTests {
         run(level, 2, "dawnmine config set netherrackColumnInterval 70000", high);
         helper.assertTrue(joined(high).contains("outside the allowed range"),
                 "over-max interval accepted; got: " + joined(high));
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().get(), beforeInterval,
+        GameTestValues.assertValueEqual(helper, DawnmineConfig.netherrackColumnIntervalValue().get(), beforeInterval,
                 "rejected value overwrote the stored value");
         // unknown keys rejected with the valid list
         RecordingSource unknown = new RecordingSource();
@@ -310,7 +308,7 @@ public class MineLifecycleGameTests {
         RecordingSource ok = new RecordingSource();
         run(level, 2, "dawnmine config set netherrackColumnInterval 512", ok);
         helper.assertTrue(joined(ok).contains("512"), "valid change not confirmed; got: " + joined(ok));
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().get(), 512,
+        GameTestValues.assertValueEqual(helper, DawnmineConfig.netherrackColumnIntervalValue().get(), 512,
                 "config set did not persist to the config value");
         // restore the pre-test value for repeatability
         DawnmineConfig.netherrackColumnIntervalValue().set(beforeInterval);
@@ -331,7 +329,7 @@ public class MineLifecycleGameTests {
     public static void netherrackDefaultsOffAndBounded(GameTestHelper helper) {
         helper.assertFalse(DawnmineConfig.netherrackEnabledValue().get(),
                 "netherrack is enabled by default");
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().getDefault(),
+        GameTestValues.assertValueEqual(helper, DawnmineConfig.netherrackColumnIntervalValue().getDefault(),
                 DawnmineConfig.NETHERRACK_INTERVAL_MIN,
                 "netherrack default interval is not the 256-column floor");
         helper.succeed();

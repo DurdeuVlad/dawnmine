@@ -21,7 +21,6 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -36,10 +35,10 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
 
 /** Server integration checks for M4a mine-entity ownership and safe-zone exclusion. */
@@ -69,7 +68,7 @@ public final class MineEncounterGameTests {
         }
 
         MineRunData data = manager.data();
-        var original = data.snapshot(testLevel.registryAccess());
+        var original = data.snapshot();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("m4a_gametest_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -78,7 +77,7 @@ public final class MineEncounterGameTests {
         BlockPos safeCenter = entityPos.north(24);
         OwnedVolume safeVolume = new OwnedVolume("m4a_gametest_safe", MineManager.MINE_DIMENSION,
                 safeCenter.offset(-3, -2, -3), safeCenter.offset(3, 2, 3));
-        ResourceLocation safeId = ResourceLocation.fromNamespaceAndPath("dawnmine",
+        ResourceLocation safeId = new ResourceLocation("dawnmine",
                 "m4a_gametest_" + UUID.randomUUID().toString().replace("-", ""));
         Zombie tracked = null;
         Zombie natural = null;
@@ -105,7 +104,7 @@ public final class MineEncounterGameTests {
                         "mine hostile did not receive persistent run-origin tracking");
                 var origin = data.mineEntities().stream().filter(candidate -> candidate.uuid().equals(id))
                         .findFirst().orElse(null);
-                helper.assertTrue(origin != null && origin.entityType().equals(ResourceLocation.parse("minecraft:zombie"))
+                helper.assertTrue(origin != null && origin.entityType().equals(new ResourceLocation("minecraft:zombie"))
                                 && origin.sourceId().equals("encounter:test:node"),
                         "tracked encounter origin did not retain the entity type and source");
 
@@ -154,7 +153,7 @@ public final class MineEncounterGameTests {
                 safeHostile.moveTo(safeCenter.getX() + 0.5, safeCenter.getY(), safeCenter.getZ() + 0.5,
                         0.0F, 0.0F);
                 EntityJoinLevelEvent join = new EntityJoinLevelEvent(safeHostile, mine);
-                NeoForge.EVENT_BUS.post(join);
+                MinecraftForge.EVENT_BUS.post(join);
                 helper.assertTrue(join.isCanceled(), "hostile entity was allowed to join inside a safe zone");
                 safeHostile.discard();
             }
@@ -166,9 +165,9 @@ public final class MineEncounterGameTests {
         } finally {
             if (tracked != null) tracked.discard();
             if (natural != null) natural.discard();
-            data.restoreSnapshot(original, testLevel.registryAccess());
+            data.restoreSnapshot(original);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(original),
+        helper.assertTrue(data.snapshot().equals(original),
                 "encounter event test failed to restore the original shared run state");
         LOGGER.info("[dawnmine] M4a entity tracking/safe-zone GameTest passed.");
         helper.succeed();
@@ -181,7 +180,7 @@ public final class MineEncounterGameTests {
         MineManager manager = MineManager.get(testLevel.getServer());
         ServerLevel mine = manager.mineLevel();
         if (mine == null || BuiltInRegistries.BLOCK.getOptional(
-                ResourceLocation.parse("born_in_chaos_v1:infected_diamond_ore")).isEmpty()) {
+                new ResourceLocation("born_in_chaos_v1:infected_diamond_ore")).isEmpty()) {
             LOGGER.warn("[dawnmine] M4a native BiC GameTest skipped: Born in Chaos is not installed.");
             helper.succeed();
             return;
@@ -194,7 +193,7 @@ public final class MineEncounterGameTests {
         }
 
         MineRunData data = manager.data();
-        var original = data.snapshot(testLevel.registryAccess());
+        var original = data.snapshot();
         Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
         Set<UUID> spawnedTermiteIds = new LinkedHashSet<>();
         int radius = DawnmineConfig.mineRegionRadiusChunks();
@@ -214,7 +213,7 @@ public final class MineEncounterGameTests {
             String[] ores = {"born_in_chaos_v1:infected_diamond_ore",
                     "born_in_chaos_v1:infected_deepslate_diamond_ore"};
             for (int index = 0; index < ores.length; index++) {
-                ResourceLocation oreId = ResourceLocation.parse(ores[index]);
+                ResourceLocation oreId = new ResourceLocation(ores[index]);
                 BlockState ore = BuiltInRegistries.BLOCK.getOptional(oreId)
                         .orElseThrow(() -> new AssertionError("missing runtime infected ore " + oreId))
                         .defaultBlockState();
@@ -237,7 +236,7 @@ public final class MineEncounterGameTests {
                 var termites = mine.getEntitiesOfClass(Mob.class, nearby).stream()
                         .filter(mob -> !entitiesBeforeBreak.contains(mob.getUUID()))
                         .filter(mob -> BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).equals(
-                                ResourceLocation.parse("born_in_chaos_v1:diamond_termite"))).toList();
+                                new ResourceLocation("born_in_chaos_v1:diamond_termite"))).toList();
                 helper.assertTrue(!termites.isEmpty(), "infected ore did not summon Diamond Termites: " + oreId);
                 termites.stream().map(Entity::getUUID).forEach(spawnedTermiteIds::add);
                 for (Mob termite : termites) {
@@ -261,7 +260,7 @@ public final class MineEncounterGameTests {
                 }
             }
             var termiteType = BuiltInRegistries.ENTITY_TYPE.getOptional(
-                    ResourceLocation.parse("born_in_chaos_v1:diamond_termite")).orElseThrow();
+                    new ResourceLocation("born_in_chaos_v1:diamond_termite")).orElseThrow();
             Entity cleanupProbe = termiteType.create(mine);
             helper.assertTrue(cleanupProbe instanceof Mob && cleanupProbe instanceof Enemy,
                     "runtime Diamond Termite registry entry did not create a hostile Mob");
@@ -279,39 +278,37 @@ public final class MineEncounterGameTests {
             helper.assertTrue(data.mineEntities().isEmpty(), "run cleanup retained native termite origin records");
             helper.assertTrue(mine.getEntitiesOfClass(Mob.class, new AABB(base).inflate(16)).stream()
                             .noneMatch(mob -> BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).equals(
-                                    ResourceLocation.parse("born_in_chaos_v1:diamond_termite"))),
+                                    new ResourceLocation("born_in_chaos_v1:diamond_termite"))),
                     "run reset left a tracked native Diamond Termite alive");
         } finally {
             MineEncounterManager.cleanupRun(mine, data, data.runId());
             for (UUID id : spawnedTermiteIds) {
                 Entity entity = mine.getEntity(id);
                 if (entity instanceof Mob && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(
-                        ResourceLocation.parse("born_in_chaos_v1:diamond_termite"))) {
+                        new ResourceLocation("born_in_chaos_v1:diamond_termite"))) {
                     entity.discard();
                 }
                 data.unregisterMineEntity(id);
             }
             restoreBlocks(mine, originalBlocks);
             audit.connection().disconnect(Component.literal("M4a native BiC GameTest complete"));
-            data.restoreSnapshot(original, testLevel.registryAccess());
+            data.restoreSnapshot(original);
         }
-        helper.assertTrue(data.snapshot(testLevel.registryAccess()).equals(original),
+        helper.assertTrue(data.snapshot().equals(original),
                 "native BiC GameTest failed to restore shared run state");
         LOGGER.info("[dawnmine] M4a native infected-ore tracking/reset GameTest passed.");
         helper.succeed();
     }
 
     private static AuditPlayer createAuditPlayer(ServerLevel level) {
-        CommonListenerCookie cookie = CommonListenerCookie.createInitial(
-                new GameProfile(UUID.randomUUID(), "mine-encounter-audit"), false);
         ServerPlayer player = new ServerPlayer(level.getServer(), level,
-                cookie.gameProfile(), cookie.clientInformation()) {
+                new GameProfile(UUID.randomUUID(), "mine-encounter-audit")) {
             @Override public boolean isSpectator() { return false; }
             @Override public boolean isCreative() { return false; }
         };
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
-        new ServerGamePacketListenerImpl(level.getServer(), connection, player, cookie);
+        new ServerGamePacketListenerImpl(level.getServer(), connection, player);
         player.setGameMode(GameType.SURVIVAL);
         return new AuditPlayer(player, connection);
     }

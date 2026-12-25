@@ -94,9 +94,9 @@ class MineEncounterCatalogTest {
                         + ") than chaos (" + chaosEntities.size() + ")");
         // The exact overlap the owner's planning conversation flagged as a risk: nether's own
         // roster should read as distinctly nether-themed, not a repeat of chaos's signature mobs.
-        assertFalse(netherEntities.contains(net.minecraft.resources.ResourceLocation.parse("minecraft:wither_skeleton")),
+        assertFalse(netherEntities.contains(new net.minecraft.resources.ResourceLocation("minecraft:wither_skeleton")),
                 "nether roster reuses chaos's wither_skeleton");
-        assertFalse(netherEntities.contains(net.minecraft.resources.ResourceLocation.parse("minecraft:blaze")),
+        assertFalse(netherEntities.contains(new net.minecraft.resources.ResourceLocation("minecraft:blaze")),
                 "nether roster reuses chaos's blaze");
     }
 

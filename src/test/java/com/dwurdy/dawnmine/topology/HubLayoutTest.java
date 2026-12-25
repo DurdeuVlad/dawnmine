@@ -20,7 +20,7 @@ class HubLayoutTest {
     void incompatibleHeightFailsInsteadOfRelocatingOnlyTheEntrance() {
         var profile = TopologyProfile.builtin();
         var regions = new ArrayList<>(profile.regions());
-        var first = regions.getFirst();
+        var first = regions.get(0);
         regions.set(0, new TopologyProfile.RegionSpec(first.id(), first.name(), 40, first.bottomY(),
                 first.mainRouteNodes(), first.caverns(), first.branches(), first.loops(),
                 first.pockets(), first.resourceFields(), first.landmarks(), first.checkpoints(), 0));

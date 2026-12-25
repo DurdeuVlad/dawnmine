@@ -6,9 +6,12 @@ import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineRunData;
 import com.dwurdy.dawnmine.run.OwnedVolume;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,8 +21,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -36,23 +42,23 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityMobGriefingEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.ExplosionEvent;
-import net.neoforged.neoforge.event.level.PistonEvent;
-import net.neoforged.neoforge.event.level.BlockEvent.FluidPlaceBlockEvent;
-import net.neoforged.neoforge.event.level.BlockEvent.BlockToolModificationEvent;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityMobGriefingEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
+import net.minecraftforge.event.entity.living.LivingDestroyBlockEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
+import net.minecraftforge.event.level.PistonEvent;
+import net.minecraftforge.event.level.BlockEvent.FluidPlaceBlockEvent;
+import net.minecraftforge.event.level.BlockEvent.BlockToolModificationEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.eventbus.api.Event;
 import org.slf4j.Logger;
 
 /** Server-side interaction, terrain, and combat protections for the active Dawnmine. */
@@ -63,6 +69,9 @@ public final class MineProtectionEvents {
     private static final String SAFE_ZONE_LAUNCH_TAG = "dawnmineSafeZoneLaunch";
     private static final Map<FeedbackKey, Long> LAST_FEEDBACK = new ConcurrentHashMap<>();
     private static long lastFeedbackCleanupTick;
+    /** Effects to take back, with what the target had before. Weak: a target that is gone needs nothing taken back. */
+    private static final Map<LivingEntity, Map<MobEffect, Optional<MobEffectInstance>>> DENIED_EFFECTS =
+            new WeakHashMap<>();
 
     private enum Action {
         BLOCK_BREAK,
@@ -77,7 +86,7 @@ public final class MineProtectionEvents {
 
     /** Register once during mod construction on the logical server event bus. */
     public static void register() {
-        NeoForge.EVENT_BUS.register(new MineProtectionEvents());
+        MinecraftForge.EVENT_BUS.register(new MineProtectionEvents());
     }
 
     @SubscribeEvent
@@ -109,8 +118,8 @@ public final class MineProtectionEvents {
     }
 
     /** Tells a player who died in the mine where their things are and how long they stay. */
-    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
-    public void onPlayerDeathInMine(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void onPlayerDeathInMine(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !isMineWorld(player.level())) return;
         BlockPos pos = player.blockPosition();
         player.sendSystemMessage(Component.literal("You died in the Dawnmine at " + pos.getX() + " " + pos.getY()
@@ -183,7 +192,7 @@ public final class MineProtectionEvents {
                 || item instanceof MinecartItem || item == Items.FLINT_AND_STEEL
                 || item == Items.FIRE_CHARGE || item == Items.END_CRYSTAL;
         if (hazardousUse) {
-            event.setUseItem(TriState.FALSE);
+            event.setUseItem(Event.Result.DENY);
             sendDenial(player, Action.TERRAIN_MODIFICATION,
                     "That item cannot alter or create hazards in the mine.");
         }
@@ -201,7 +210,7 @@ public final class MineProtectionEvents {
     public void onMobGriefing(EntityMobGriefingEvent event) {
         Entity entity = event.getEntity();
         if (entity.level() instanceof ServerLevel level && isOwnedMinePosition(level, entity.blockPosition())) {
-            event.setCanGrief(false);
+            event.setResult(Event.Result.DENY);
         }
     }
 
@@ -252,7 +261,7 @@ public final class MineProtectionEvents {
     }
 
     @SubscribeEvent
-    public void onIncomingDamage(LivingIncomingDamageEvent event) {
+    public void onIncomingDamage(LivingAttackEvent event) {
         Entity target = event.getEntity();
         if (!(target.level() instanceof ServerLevel level)) return;
         List<Entity> sources = sourceEntities(event.getSource());
@@ -273,21 +282,31 @@ public final class MineProtectionEvents {
         }
     }
 
+    /** Nothing harmful starts in a safe zone, wherever it comes from. */
     @SubscribeEvent
     public void onHarmfulEffect(MobEffectEvent.Applicable event) {
-        if (event.getEffectInstance() == null
-                || event.getEffectInstance().getEffect().value().getCategory() != MobEffectCategory.HARMFUL) return;
         Entity target = event.getEntity();
-        if (!(target.level() instanceof ServerLevel level)) return;
-        Entity source = event.getEffectSource();
-        if (source == null) {
-            MineRunData data = dataForTarget(level, target);
-            if (data != null && CombatPolicy.shouldBlockUnattributedHarmfulEffect(kind(target),
-                    data.isInSafeZone(level, target.blockPosition()))) {
-                event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
-            }
-            return;
+        if (event.getEffectInstance().getEffect().getCategory() != MobEffectCategory.HARMFUL
+                || !(target.level() instanceof ServerLevel level)) return;
+        MineRunData data = dataForTarget(level, target);
+        if (data != null && CombatPolicy.shouldBlockUnattributedHarmfulEffect(kind(target),
+                data.isInSafeZone(level, target.blockPosition()))) {
+            event.setResult(Event.Result.DENY);
         }
+    }
+
+    /**
+     * Players must not poison each other in the mine. Forge 1.20.1 names the source of an effect only here, where
+     * it can no longer be refused, so a forbidden effect is noted and taken back before the target's next tick
+     * lets it act ({@link #onLivingTick}).
+     */
+    @SubscribeEvent
+    public void onHarmfulEffectAdded(MobEffectEvent.Added event) {
+        Entity source = event.getEffectSource();
+        LivingEntity target = event.getEntity();
+        MobEffect effect = event.getEffectInstance().getEffect();
+        if (source == null || effect.getCategory() != MobEffectCategory.HARMFUL
+                || !(target.level() instanceof ServerLevel level)) return;
         List<Entity> sources = ownerChain(source);
         MineRunData data = dataForEntities(level, sources, target);
         if (data == null) return;
@@ -296,7 +315,12 @@ public final class MineProtectionEvents {
         CombatPolicy.Context context = context(data, level, sources, target, launchedInSafeZone);
         if (isUnknownSafeZoneAttack(attacker, target, launchedInSafeZone)
                 || CombatPolicy.shouldBlock(kind(attacker), kind(target), context)) {
-            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+            MobEffectInstance before = event.getOldEffectInstance();
+            Map<MobEffect, Optional<MobEffectInstance>> denied =
+                    DENIED_EFFECTS.computeIfAbsent(target, ignored -> new HashMap<>());
+            // The first one counts: a second splash in the same tick already finds the forbidden effect.
+            // A copy, because Minecraft merges the new effect into the old object.
+            denied.putIfAbsent(effect, Optional.ofNullable(before).map(MobEffectInstance::new));
             if (attacker instanceof Player player) {
                 sendDenial(player, Action.PLAYER_COMBAT,
                         context.attackerInMine() || context.targetInMine()
@@ -304,6 +328,19 @@ public final class MineProtectionEvents {
                                 : "Combat is disabled in the safe zone and across its boundary.");
             }
         }
+    }
+
+    /** Fires at the start of a living entity's tick, before its effects act. */
+    @SubscribeEvent
+    public void onLivingTick(LivingEvent.LivingTickEvent event) {
+        if (DENIED_EFFECTS.isEmpty() || event.getEntity().level().isClientSide()) return;
+        LivingEntity target = event.getEntity();
+        Map<MobEffect, Optional<MobEffectInstance>> denied = DENIED_EFFECTS.remove(target);
+        if (denied == null) return;
+        denied.forEach((effect, before) -> {
+            target.removeEffect(effect);
+            before.ifPresent(target::addEffect);
+        });
     }
 
     @SubscribeEvent
@@ -367,7 +404,7 @@ public final class MineProtectionEvents {
 
     /** Also removes hostiles that walk or teleport into a zone after joining. */
     @SubscribeEvent
-    public void onHostileTickInSafeZone(EntityTickEvent.Pre event) {
+    public void onHostileTickInSafeZone(LivingEvent.LivingTickEvent event) {
         Entity entity = event.getEntity();
         if (!(entity instanceof Enemy)
                 || !(entity.level() instanceof ServerLevel level)

@@ -2,7 +2,6 @@ package com.dwurdy.dawnmine.run;
 
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -13,12 +12,12 @@ import net.minecraft.nbt.CompoundTag;
 public final class MineRunDataTestSupport {
     private MineRunDataTestSupport() { }
 
-    public static CompoundTag snapshot(MineRunData data, HolderLookup.Provider registries) {
-        return data.snapshot(registries);
+    public static CompoundTag snapshot(MineRunData data) {
+        return data.snapshot();
     }
 
-    public static void restore(MineRunData data, CompoundTag snapshot, HolderLookup.Provider registries) {
-        data.restoreSnapshot(snapshot, registries);
+    public static void restore(MineRunData data, CompoundTag snapshot) {
+        data.restoreSnapshot(snapshot);
     }
 
     /** Fabricates a minimal READY run with a recorded surface exit and its fixed safe zone. */

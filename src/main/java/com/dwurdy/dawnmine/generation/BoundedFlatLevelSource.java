@@ -2,9 +2,9 @@ package com.dwurdy.dawnmine.generation;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 /** Flat dawnmine terrain with a generation-time bedrock enclosure. */
 public final class BoundedFlatLevelSource extends FlatLevelSource {
     private static final Logger LOGGER = LogUtils.getLogger();
-    public static final MapCodec<BoundedFlatLevelSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+    public static final Codec<BoundedFlatLevelSource> CODEC = RecordCodecBuilder.create(instance -> instance
             .group(FlatLevelGeneratorSettings.CODEC.fieldOf("settings")
                             .forGetter(BoundedFlatLevelSource::settings),
                     Codec.intRange(16, 512).fieldOf("shell_radius_chunks")
@@ -42,14 +42,14 @@ public final class BoundedFlatLevelSource extends FlatLevelSource {
     }
 
     @Override
-    protected MapCodec<? extends BoundedFlatLevelSource> codec() {
+    protected Codec<? extends BoundedFlatLevelSource> codec() {
         return CODEC;
     }
 
     @Override
-    public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState,
+    public CompletableFuture<ChunkAccess> fillFromNoise(Executor executor, Blender blender, RandomState randomState,
                                                          StructureManager structureManager, ChunkAccess chunk) {
-        return super.fillFromNoise(blender, randomState, structureManager, chunk).thenApply(generated -> {
+        return super.fillFromNoise(executor, blender, randomState, structureManager, chunk).thenApply(generated -> {
             applyShell(generated);
             return generated;
         });

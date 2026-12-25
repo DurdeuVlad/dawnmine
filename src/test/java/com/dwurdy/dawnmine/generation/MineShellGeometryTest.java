@@ -47,7 +47,7 @@ class MineShellGeometryTest {
     void savedRunFromUnversionedDimensionFailsClosedUntilFreshRunRecovery() {
         OwnedVolume oldVolume = new OwnedVolume("active_region",
                 ResourceKey.create(Registries.DIMENSION,
-                        ResourceLocation.fromNamespaceAndPath("publicmines", "public_mine_v2")),
+                        new ResourceLocation("publicmines", "public_mine_v2")),
                 new BlockPos(-1024, -64, -1024), new BlockPos(1023, 319, 1023));
         ListTag volumes = new ListTag();
         volumes.add(oldVolume.save());
@@ -55,7 +55,7 @@ class MineShellGeometryTest {
         saved.putInt("schema", 3);
         saved.putIntArray("bounds", new int[] {-64, -64, 63, 63});
         saved.put("ownedVolumes", volumes);
-        MineRunData oldRun = MineRunData.load(saved, null);
+        MineRunData oldRun = MineRunData.load(saved);
 
         String error = MineShellGeometry.persistedBoundsError(oldRun, 64);
 

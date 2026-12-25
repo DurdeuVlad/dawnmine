@@ -51,7 +51,7 @@ public class MineManager {
     /** Dimension key of the shared Dawnmine. The dimension is shipped as a
      * datapack resource in this mod and loaded with the world. */
     public static final ResourceKey<Level> MINE_DIMENSION = ResourceKey.create(
-            Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(Dawnmine.MOD_ID, "mine"));
+            Registries.DIMENSION, new ResourceLocation(Dawnmine.MOD_ID, "mine"));
 
     /** Canonical player landing inside the generated expedition hub
      * (feet block). Initialization persists the same anchor as mineArrival. */
@@ -73,7 +73,7 @@ public class MineManager {
     private MineManager(MinecraftServer server) {
         this.server = server;
         DimensionDataStorage storage = server.overworld().getDataStorage();
-        this.data = storage.computeIfAbsent(MineRunData.factory(), MineRunData.DATA_NAME);
+        this.data = storage.computeIfAbsent(MineRunData::load, MineRunData::new, MineRunData.DATA_NAME);
     }
 
     public static synchronized MineManager get(MinecraftServer server) {

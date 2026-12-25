@@ -77,19 +77,14 @@
       "name": "main"
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "born_in_chaos_v1"
-        }
-      ],
       "name": "dawnmine_born_in_chaos_v1",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "born_in_chaos_v1:pieceofdarkmetal"
+          "name": "dawnmine:crate_loot/born_in_chaos_v1/pieceofdarkmetal",
+          "expand": true
         },
         {
           "type": "minecraft:empty",
@@ -98,24 +93,20 @@
       ]
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "jewelry"
-        }
-      ],
       "name": "dawnmine_jewelry",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "jewelry:jade"
+          "name": "dawnmine:crate_loot/jewelry/jade",
+          "expand": true
         },
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "jewelry:topaz"
+          "name": "dawnmine:crate_loot/jewelry/topaz",
+          "expand": true
         },
         {
           "type": "minecraft:empty",

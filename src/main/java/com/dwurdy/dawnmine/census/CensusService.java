@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import org.slf4j.Logger;
 
 /**
@@ -147,7 +147,7 @@ public final class CensusService {
         final Set<Block> oreBlocks = new HashSet<>();
         final Map<Block, String> oreIds = new HashMap<>();
         record Pending(net.minecraft.world.level.ChunkPos pos,
-                CompletableFuture<net.minecraft.server.level.ChunkResult<ChunkAccess>> future) { }
+                CompletableFuture<com.mojang.datafixers.util.Either<ChunkAccess, net.minecraft.server.level.ChunkHolder.ChunkLoadingFailure>> future) { }
 
         final java.util.ArrayDeque<Pending> pending = new java.util.ArrayDeque<>();
         final int bandMinY;
@@ -233,7 +233,7 @@ public final class CensusService {
                 ChunkAccess chunk = null;
                 try {
                     var result = done.future().getNow(null);
-                    chunk = result == null ? null : result.orElse(null);
+                    chunk = result == null ? null : result.left().orElse(null);
                     if (chunk == null) {
                         missing++;
                     } else {
@@ -312,7 +312,7 @@ public final class CensusService {
 
         /** Reads container NBT only: never opens it, so no loot table is rolled. */
         private boolean holdsLoot(BlockEntity be) {
-            CompoundTag tag = be.saveWithoutMetadata(level.registryAccess());
+            CompoundTag tag = be.saveWithoutMetadata();
             return tag.contains("LootTable") || !tag.getList("Items", 10).isEmpty();
         }
 

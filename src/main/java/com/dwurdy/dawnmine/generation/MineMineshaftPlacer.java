@@ -178,7 +178,7 @@ final class MineMineshaftPlacer {
             }
             try {
                 structure = server.registryAccess().registryOrThrow(Registries.STRUCTURE)
-                        .get(ResourceLocation.parse(next.structureId()));
+                        .get(new ResourceLocation(next.structureId()));
             } catch (RuntimeException e) {
                 LOGGER.warn("[dawnmine] Ignoring malformed structure id '{}' for run {}.",
                         next.structureId(), data.runId());
@@ -585,26 +585,24 @@ final class MineMineshaftPlacer {
     /** The mine's own crate loot table per cave layer (the same tables as the cave crates),
      * so a structure chest pays like any other chest of its layer instead of its mod's loot. */
     private static final ResourceLocation[] LAYER_CRATES = {
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/upper_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/middle_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/chaos_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/nether_crate"),
+            new ResourceLocation("dawnmine", "chests/upper_crate"),
+            new ResourceLocation("dawnmine", "chests/middle_crate"),
+            new ResourceLocation("dawnmine", "chests/chaos_crate"),
+            new ResourceLocation("dawnmine", "chests/nether_crate"),
     };
 
     /** Points every chest and chest minecart inside a placed structure at its layer's crate
      * loot table, rolled when a player first opens it. Deterministic per (run seed, position). */
     private static int dressChests(ServerLevel mine, BoundingBox box, MineRunData data, int layer) {
-        net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> table =
-                net.minecraft.resources.ResourceKey.create(Registries.LOOT_TABLE,
-                        LAYER_CRATES[Math.min(layer, LAYER_CRATES.length - 1)]);
+        ResourceLocation table = LAYER_CRATES[Math.min(layer, LAYER_CRATES.length - 1)];
         int dressed = 0;
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
                 for (Map.Entry<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> e
                         : mine.getChunk(cx, cz).getBlockEntities().entrySet()) {
                     if (box.isInside(e.getKey())
-                            && e.getValue() instanceof net.minecraft.world.RandomizableContainer container) {
-                        ((net.minecraft.world.Container) container).clearContent();
+                            && e.getValue() instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity container) {
+                        container.clearContent();
                         container.setLootTable(table, data.seed() ^ e.getKey().asLong());
                         e.getValue().setChanged();
                         dressed++;

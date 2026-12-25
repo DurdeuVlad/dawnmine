@@ -3,10 +3,10 @@ package com.dwurdy.dawnmine.generation;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineRunData;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.core.registries.Registries;
@@ -23,7 +23,7 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.StructureManager;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 /**
  * Vanilla noise terrain for the dawnmine dimension whose effective world
@@ -35,7 +35,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
  * as a post-fill pass identical to the flat generator's baseline.
  */
 public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
-    public static final MapCodec<RunSeedNoiseLevelSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+    public static final Codec<RunSeedNoiseLevelSource> CODEC = RecordCodecBuilder.create(instance -> instance
             .group(BiomeSource.CODEC.fieldOf("biome_source")
                             .forGetter(RunSeedNoiseLevelSource::getBiomeSource),
                     NoiseGeneratorSettings.CODEC.fieldOf("settings")
@@ -61,14 +61,14 @@ public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
     }
 
     @Override
-    protected MapCodec<? extends ChunkGenerator> codec() {
+    protected Codec<? extends ChunkGenerator> codec() {
         return CODEC;
     }
 
     @Override
-    public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState,
+    public CompletableFuture<ChunkAccess> fillFromNoise(Executor executor, Blender blender, RandomState randomState,
                                                         StructureManager structureManager, ChunkAccess chunk) {
-        return super.fillFromNoise(blender, runState(randomState), structureManager, chunk)
+        return super.fillFromNoise(executor, blender, runState(randomState), structureManager, chunk)
                 .thenApply(filled -> {
                     applyShell(filled);
                     carveCaves(filled);

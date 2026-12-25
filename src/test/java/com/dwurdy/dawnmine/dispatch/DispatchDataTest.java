@@ -62,9 +62,9 @@ class DispatchDataTest {
 
     private static void assertPreserved(CompoundTag original) {
         CompoundTag before = original.copy();
-        DispatchData loaded = DispatchData.load(original, null);
+        DispatchData loaded = DispatchData.load(original);
         assertFalse(loaded.isAvailable());
-        assertEquals(before, loaded.save(new CompoundTag(), null));
+        assertEquals(before, loaded.save(new CompoundTag()));
         assertThrows(IllegalStateException.class, () -> loaded.contents(UUID.randomUUID()));
     }
 }

@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.generation;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import com.dwurdy.dawnmine.cave.CaveStack;
 import com.dwurdy.dawnmine.cave.OreField;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
@@ -18,8 +19,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Checks the finished mine itself, block by block, against the cave plan it was built from. */
 @GameTestHolder("dawnmine")
@@ -68,7 +69,7 @@ public final class CaveWorldGameTests {
         CaveStack today = CaveTerrain.stack(seed, shell);
         CaveTerrain.stack(seed + 1, shell);
         CaveTerrain.keepOnly(seed, shell);
-        helper.assertValueEqual(CaveTerrain.plansHeld(), 1, "cave plans held after the mine is finished");
+        GameTestValues.assertValueEqual(helper, CaveTerrain.plansHeld(), 1, "cave plans held after the mine is finished");
         helper.assertTrue(CaveTerrain.stack(seed, shell) == today, "the plan of the open mine was dropped");
     }
 

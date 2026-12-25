@@ -1,10 +1,11 @@
 package com.dwurdy.dawnmine.run;
 
+import com.dwurdy.dawnmine.gametest.GameTestValues;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Regression tests for M2a guards around reinitializing persisted READY runs. */
 @GameTestHolder("dawnmine")
@@ -16,26 +17,26 @@ public class MineTopologyInitializationGameTests {
         MineManager manager = MineManager.get(helper.getLevel().getServer());
         MineRunData data = manager.data();
         var server = helper.getLevel().getServer();
-        var snapshot = MineRunDataTestSupport.snapshot(data, server.registryAccess());
+        var snapshot = MineRunDataTestSupport.snapshot(data);
         try {
             data.markStatus(RunStatus.READY);
             data.setTopology("standard", "not-a-sha256-fingerprint", 100, 104);
 
             List<MineManager.Step> steps = manager.initialize();
 
-            helper.assertValueEqual(steps.size(), 1,
+            GameTestValues.assertValueEqual(helper, steps.size(), 1,
                     "invalid READY topology must return before arrival-pad verification or repair");
-            helper.assertValueEqual(steps.get(0).name(), "topology",
+            GameTestValues.assertValueEqual(helper, steps.get(0).name(), "topology",
                     "invalid READY topology did not fail at the topology gate");
             helper.assertFalse(steps.get(0).ok(), "invalid READY topology was accepted");
             helper.assertTrue(steps.get(0).detail().contains("fingerprint is malformed"),
                     "expected malformed receipt guidance, got: " + steps.get(0).detail());
-            helper.assertValueEqual(data.status(), RunStatus.FAILED,
+            GameTestValues.assertValueEqual(helper, data.status(), RunStatus.FAILED,
                     "invalid READY run remained entry-enabled");
         } finally {
             // Restore the real run receipt: a thrown assertion must not leak
             // the synthetic FAILED state into other GameTests on this server.
-            MineRunDataTestSupport.restore(data, snapshot, server.registryAccess());
+            MineRunDataTestSupport.restore(data, snapshot);
         }
         helper.succeed();
     }

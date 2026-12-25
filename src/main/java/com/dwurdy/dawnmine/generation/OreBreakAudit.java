@@ -17,9 +17,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -48,7 +46,10 @@ public final class OreBreakAudit {
             Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
     private static final Set<String> BREAK_HOOK_METHODS = Set.of(
             "onDestroyedByPlayer", "playerDestroy", "playerWillDestroy", "spawnAfterBreak",
-            "dropResources", "getDrops", "getDroppedStacks");
+            "dropResources", "getDrops", "getDroppedStacks",
+            // On a released Forge 1.20.1 server Minecraft's own methods have SRG names:
+            // playerDestroy, playerWillDestroy, spawnAfterBreak, getDrops.
+            "m_6240_", "m_5707_", "m_213646_", "m_49635_");
 
     private OreBreakAudit() { }
 
@@ -140,7 +141,7 @@ public final class OreBreakAudit {
                     continue;
                 }
                 Item correctTool = !state.requiresCorrectToolForDrops() || suitableTools.isEmpty()
-                        ? Items.AIR : suitableTools.getFirst();
+                        ? Items.AIR : suitableTools.get(0);
                 clearNewEntities(level, pos, existingEntities);
                 level.setBlock(pos, state, 3);
                 player.setItemInHand(InteractionHand.MAIN_HAND,
@@ -248,21 +249,14 @@ public final class OreBreakAudit {
     }
 
     private static AuditPlayer createSurvivalPlayer(ServerLevel level) {
-        CommonListenerCookie cookie = CommonListenerCookie.createInitial(
-                new GameProfile(UUID.randomUUID(), "ore-break-audit"), false);
         ServerPlayer player = new ServerPlayer(level.getServer(), level,
-                cookie.gameProfile(), cookie.clientInformation()) {
+                new GameProfile(UUID.randomUUID(), "ore-break-audit")) {
             @Override public boolean isSpectator() { return false; }
             @Override public boolean isCreative() { return false; }
         };
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
-        // Mods may send custom payloads when the audit player breaks blocks
-        // (advancement/book unlock sync). A raw embedded connection rejects
-        // those with "may not be sent to the client"; configure it the same
-        // way GameTest mock connections are so the payloads are tolerated.
-        NetworkRegistry.configureMockConnection(connection);
-        new ServerGamePacketListenerImpl(level.getServer(), connection, player, cookie);
+        new ServerGamePacketListenerImpl(level.getServer(), connection, player);
         player.setGameMode(GameType.SURVIVAL);
         return new AuditPlayer(player, connection);
     }

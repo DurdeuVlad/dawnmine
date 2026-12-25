@@ -26,19 +26,20 @@ import com.dwurdy.dawnmine.run.SurfaceLandingGameTests;
 import com.dwurdy.dawnmine.run.MineProgressionGameTests;
 import com.dwurdy.dawnmine.run.MineEncounterGameTests;
 import com.dwurdy.dawnmine.topology.TopologyProfiles;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.AddReloadListenerEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.RegisterGameTestsEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.event.TickEvent.ServerTickEvent;
 import org.slf4j.Logger;
 
 /**
@@ -53,35 +54,36 @@ public class Dawnmine {
     public static final String MOD_ID = "dawnmine";
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    public Dawnmine(IEventBus modEventBus, ModContainer container) {
-        container.registerConfig(ModConfig.Type.SERVER, DawnmineConfig.SPEC);
+    public Dawnmine() {
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, DawnmineConfig.SPEC);
         DawnmineWorldgen.register(modEventBus);
         MineProtectionEvents.register();
         MineEncounterManager.register();
         com.dwurdy.dawnmine.teleporter.TeleporterManager.register();
         modEventBus.addListener(this::onRegisterGameTests);
-        NeoForge.EVENT_BUS.addListener(com.dwurdy.dawnmine.encounter.MineLootManager::onLootTableLoad);
-        NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
-        NeoForge.EVENT_BUS.addListener(this::onAddReloadListeners);
-        NeoForge.EVENT_BUS.addListener(this::onServerStarted);
-        NeoForge.EVENT_BUS.addListener(this::onServerStopping);
-        NeoForge.EVENT_BUS.addListener(this::onServerStopped);
-        NeoForge.EVENT_BUS.addListener(this::onServerAboutToStart);
-        NeoForge.EVENT_BUS.addListener(this::onTagsUpdated);
+        MinecraftForge.EVENT_BUS.addListener(com.dwurdy.dawnmine.encounter.MineLootManager::onLootTableLoad);
+        MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerStarted);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerStopped);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(this::onTagsUpdated);
         com.dwurdy.dawnmine.encounter.ForemanBoss.register();
-        NeoForge.EVENT_BUS.addListener(this::onServerTick);
-        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
-        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
         // Securing an open menu's carried stack must run before any listener
         // that force-closes menus on travel; delivery happens once the level
         // swap has actually completed.
-        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST,
-                (net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent e) -> {
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGHEST,
+                (net.minecraftforge.event.entity.EntityTravelToDimensionEvent e) -> {
                     if (e.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
                         DispatchManager.get(player.getServer()).secureCarriedForTravel(player);
                     }
                 });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
+        MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
                 DispatchManager.get(player.getServer()).deliverTravelEscrow(player);
             }
@@ -124,7 +126,7 @@ public class Dawnmine {
     }
 
     /** Every per-server object goes with its server; otherwise a closed single-player world stays in memory. */
-    private void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+    private void onServerStopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
         com.dwurdy.dawnmine.encounter.ForemanBoss.clear();
         MineGenerator.clear();
         MineDailyReset.clear();
@@ -134,14 +136,14 @@ public class Dawnmine {
     }
 
     /** The server config is readable from here on; data packs were loaded before it. */
-    private void onServerAboutToStart(net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) {
+    private void onServerAboutToStart(net.minecraftforge.event.server.ServerAboutToStartEvent event) {
         resolveOres();
         ProgressionGraph.logIntegrity();
     }
 
     /** Block tags are bound: the ore catalog can look at the ores of the installed mods. */
-    private void onTagsUpdated(net.neoforged.neoforge.event.TagsUpdatedEvent event) {
-        if (event.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
+    private void onTagsUpdated(net.minecraftforge.event.TagsUpdatedEvent event) {
+        if (event.getUpdateCause() == net.minecraftforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
             resolveOres();
         }
     }
@@ -175,7 +177,8 @@ public class Dawnmine {
         LOGGER.info("Dawnmine loaded (server lifecycle, generation, daily reset, and ore catalog ready)");
     }
 
-    private void onServerTick(ServerTickEvent.Post event) {
+    private void onServerTick(ServerTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
         DispatchManager.get(event.getServer()).tick();
         com.dwurdy.dawnmine.census.CensusService.onServerTick(event.getServer());
         MineEncounterManager.wakeNearby(event.getServer());

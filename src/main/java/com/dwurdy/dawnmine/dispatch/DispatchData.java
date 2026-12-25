@@ -7,11 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -29,13 +27,8 @@ public final class DispatchData extends SavedData {
     private final Set<UUID> activeSessions = new HashSet<>();
     private CompoundTag unsupportedData;
 
-    public static SavedData.Factory<DispatchData> factory() {
-        return new SavedData.Factory<>(DispatchData::new, DispatchData::load,
-                DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
-    }
-
     @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    public CompoundTag save(CompoundTag tag) {
         if (unsupportedData != null) return unsupportedData.copy();
         tag.putInt("schema", SCHEMA);
         ListTag players = new ListTag();
@@ -50,7 +43,7 @@ public final class DispatchData extends SavedData {
                 if (!stack.isEmpty()) {
                     CompoundTag item = new CompoundTag();
                     item.putInt("slot", i);
-                    item.put("item", stack.save(registries));
+                    item.put("item", stack.save(new CompoundTag()));
                     slots.add(item);
                 }
             }
@@ -66,7 +59,7 @@ public final class DispatchData extends SavedData {
         return tag;
     }
 
-    public static DispatchData load(CompoundTag tag, HolderLookup.Provider registries) {
+    public static DispatchData load(CompoundTag tag) {
         DispatchData data = new DispatchData();
         int schema = tag.getInt("schema");
         if (schema > SCHEMA || schema < 0 || (tag.contains("schema") && schema != SCHEMA)) {
@@ -109,14 +102,14 @@ public final class DispatchData extends SavedData {
                         throw new IllegalArgumentException("invalid slot entry");
                     }
                     occupied[slot] = true;
-                    ItemStack.parse(registries, item.getCompound("item")).ifPresentOrElse(
+                    readStack(item.getCompound("item")).ifPresentOrElse(
                             stack -> contents.set(slot, stack), () -> data.keepUnreadable(owner, item));
                 }
                 for (Tag rawItem : player.getList("unreadable", Tag.TAG_COMPOUND)) {
                     CompoundTag item = (CompoundTag) rawItem;
                     int free = freeSlot(contents, item.getInt("slot"));
                     java.util.Optional<ItemStack> stack = free < 0 ? java.util.Optional.empty()
-                            : ItemStack.parse(registries, item.getCompound("item"));
+                            : readStack(item.getCompound("item"));
                     stack.ifPresentOrElse(readable -> contents.set(free, readable),
                             () -> data.keepUnreadable(owner, item));
                 }
@@ -129,6 +122,11 @@ public final class DispatchData extends SavedData {
             data.unsupportedData = tag.copy();
         }
         return data;
+    }
+
+    /** Empty for a stack whose item does not exist here; Minecraft itself would read it as air. */
+    private static java.util.Optional<ItemStack> readStack(CompoundTag item) {
+        return java.util.Optional.of(ItemStack.of(item)).filter(stack -> !stack.isEmpty());
     }
 
     private void keepUnreadable(UUID owner, CompoundTag item) {

@@ -53,7 +53,7 @@ public record OwnedVolume(
         try {
             dimension = ResourceKey.create(
                     net.minecraft.core.registries.Registries.DIMENSION,
-                    ResourceLocation.parse(dim));
+                    new ResourceLocation(dim));
         } catch (ResourceLocationException e) {
             return null;
         }

@@ -20,7 +20,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
-import net.neoforged.neoforge.event.LootTableLoadEvent;
+import net.minecraftforge.event.LootTableLoadEvent;
 import org.slf4j.Logger;
 
 /**
@@ -42,10 +42,10 @@ public final class MineLootManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int RESOLVE_RADIUS = 48;
     private static final ResourceLocation[] CHEST_LOOT_TABLES = {
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/upper_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/middle_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/chaos_crate"),
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "chests/nether_crate"),
+            new ResourceLocation("dawnmine", "chests/upper_crate"),
+            new ResourceLocation("dawnmine", "chests/middle_crate"),
+            new ResourceLocation("dawnmine", "chests/chaos_crate"),
+            new ResourceLocation("dawnmine", "chests/nether_crate"),
     };
 
     private MineLootManager() { }
@@ -97,7 +97,7 @@ public final class MineLootManager {
             case "nether" -> 3;
             default -> 0;
         };
-        container.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, CHEST_LOOT_TABLES[tier]),
+        container.setLootTable(CHEST_LOOT_TABLES[tier],
                 seed ^ com.dwurdy.dawnmine.cave.CaveStack.key(site.x(), site.z()));
         // Setting a loot table does not mark the chunk for saving: without this, a chest that nobody
         // opened before its chunk unloaded comes back empty, and its claim keeps it empty.
@@ -116,7 +116,7 @@ public final class MineLootManager {
 
     /** M14b: appends an admin's extra loot entries (never removes - see the class javadoc on
      * {@code DawnmineOverrides} for why removal of a shipped entry isn't supported) to one of
-     * this mod's own 4 chest tables when it loads. NeoForge fires this for every loot table on
+     * this mod's own 4 chest tables when it loads. Forge fires this for every loot table on
      * every reload; non-dawnmine tables and layers with nothing added return immediately. */
     public static void onLootTableLoad(LootTableLoadEvent event) {
         String layer = switch (event.getName().toString()) {
@@ -138,7 +138,7 @@ public final class MineLootManager {
                 .name("dawnmine_override_add");
         for (var entry : adds) {
             Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM
-                    .getOptional(net.minecraft.resources.ResourceLocation.parse(entry.item())).orElse(null);
+                    .getOptional(new net.minecraft.resources.ResourceLocation(entry.item())).orElse(null);
             if (item == null) {
                 LOGGER.warn("[dawnmine] loot override for {} names an unknown item {}; skipped", layer, entry.item());
                 continue;

@@ -313,7 +313,7 @@ public final class CaveTerrain {
             BlockState[] states = new BlockState[n];
             for (int i = 0; i < n; i++) {
                 states[i] = net.minecraft.core.registries.BuiltInRegistries.BLOCK
-                        .get(net.minecraft.resources.ResourceLocation.parse(field.ore(i).id())).defaultBlockState();
+                        .get(new net.minecraft.resources.ResourceLocation(field.ore(i).id())).defaultBlockState();
             }
             Ores made = new Ores(field, states, catalog.fingerprint());
             if (!catalog.entries().isEmpty()) { // never pin the empty catalogue seen before data loads
@@ -330,7 +330,7 @@ public final class CaveTerrain {
      * in the dark rock of the two layers below. Only variants the catalogue knows can be mined. */
     private static String inLayerRock(int layer, String blockId, OreCatalog.OreCatalogSnapshot catalog) {
         String variant = OreRock.variant(layer, blockId);
-        return catalog.entries().containsKey(net.minecraft.resources.ResourceLocation.parse(variant))
+        return catalog.entries().containsKey(new net.minecraft.resources.ResourceLocation(variant))
                 ? variant : blockId;
     }
 

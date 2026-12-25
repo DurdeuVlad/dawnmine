@@ -22,14 +22,16 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Tiers;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.TierSortingRegistry;
 
 /**
  * Fits the declared ore catalog to the mods that are actually installed, so the mine works in any
- * pack: absent ores are left out, and unknown ores in the {@code c:ores} convention tags are placed
+ * pack: absent ores are left out, and unknown ores in the {@code forge:ores} convention tags are placed
  * by the tool they need (stone or less: upper, iron: middle, diamond: chaos; netherrack ores: nether).
  *
  * <p>Ores that need more than a diamond pickaxe and End ores stay out: they are the late-game goals
@@ -118,7 +120,7 @@ final class OreCatalogResolver {
     }
 
     private static ResourceLocation toolItem(Tool tool) {
-        return ResourceLocation.withDefaultNamespace(switch (tool) {
+        return new ResourceLocation(switch (tool) {
             case ANY -> "wooden_pickaxe";
             case STONE -> "stone_pickaxe";
             case IRON -> "iron_pickaxe";
@@ -163,9 +165,11 @@ final class OreCatalogResolver {
     }
 
     private static Tool toolFor(Holder<Block> holder) {
-        if (holder.is(BlockTags.INCORRECT_FOR_DIAMOND_TOOL)
+        BlockState state = holder.value().defaultBlockState();
+        // Asks every tool tier of the installed mods, also those with their own needs_..._tool tags.
+        if (state.requiresCorrectToolForDrops() && !TierSortingRegistry.isCorrectTierForDrops(Tiers.DIAMOND, state)
                 || holder.is(TagKey.create(Registries.BLOCK,
-                        ResourceLocation.fromNamespaceAndPath("neoforge", "needs_netherite_tool")))) {
+                        new ResourceLocation("forge", "needs_netherite_tool")))) {
             return Tool.BEYOND_DIAMOND;
         }
         if (holder.is(BlockTags.NEEDS_DIAMOND_TOOL)) return Tool.DIAMOND;
@@ -187,7 +191,7 @@ final class OreCatalogResolver {
     }
 
     private static TagKey<Block> common(String path) {
-        return TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", path));
+        return TagKey.create(Registries.BLOCK, new ResourceLocation("forge", path));
     }
 
     /** What a mine mob carries for this ore: the raw material, gem or dust the common tags pair with it
@@ -195,13 +199,13 @@ final class OreCatalogResolver {
     private static List<ResourceLocation> dropsFor(ResourceLocation id, Holder<Block> holder) {
         List<String> materials = holder.tags()
                 .map(TagKey::location)
-                .filter(tag -> tag.getNamespace().equals("c") && tag.getPath().startsWith("ores/"))
+                .filter(tag -> tag.getNamespace().equals("forge") && tag.getPath().startsWith("ores/"))
                 .map(tag -> tag.getPath().substring("ores/".length()))
                 .sorted().toList();
         for (String material : materials) {
             for (String kind : List.of("raw_materials/", "gems/", "dusts/")) {
                 TagKey<Item> tag = TagKey.create(Registries.ITEM,
-                        ResourceLocation.fromNamespaceAndPath("c", kind + material));
+                        new ResourceLocation("forge", kind + material));
                 List<ResourceLocation> items = new ArrayList<>();
                 for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) {
                     items.add(BuiltInRegistries.ITEM.getKey(item.value()));

@@ -10,14 +10,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -39,7 +37,7 @@ public class MineRunData extends SavedData {
     static final int MAX_CHECKPOINT_STATIONS = 256;
     static final int MAX_CHECKPOINT_LABEL_LENGTH = 128;
     private static final ResourceLocation SURFACE_EXIT_SAFE_ZONE_ID =
-            ResourceLocation.fromNamespaceAndPath("dawnmine", "surface_exit");
+            new ResourceLocation("dawnmine", "surface_exit");
     private static final int SURFACE_EXIT_SAFE_ZONE_HALF_WIDTH = 2;
     static final int MAX_MINE_ORE_ORIGINS = 65_536;
     static final int MAX_MINE_ENTITIES = 16_384;
@@ -167,16 +165,8 @@ public class MineRunData extends SavedData {
     }
     private record OrePosition(ResourceKey<Level> dimension, BlockPos pos) {}
 
-    public static SavedData.Factory<MineRunData> factory() {
-        // Saved data files always carry the current data version, so the
-        // chosen fixer type is inert here; a non-null type is required by
-        // DimensionDataStorage.
-        return new SavedData.Factory<>(MineRunData::new, MineRunData::load,
-                DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
-    }
-
     @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    public CompoundTag save(CompoundTag tag) {
         if (unsupportedSchemaTag != null) {
             return unsupportedSchemaTag.copy();
         }
@@ -303,12 +293,12 @@ public class MineRunData extends SavedData {
     }
 
     /** Exact save/load snapshot helpers for server-side GameTests that must restore shared state. */
-    CompoundTag snapshot(HolderLookup.Provider registries) {
-        return save(new CompoundTag(), registries);
+    CompoundTag snapshot() {
+        return save(new CompoundTag());
     }
 
-    void restoreSnapshot(CompoundTag snapshot, HolderLookup.Provider registries) {
-        MineRunData restored = load(snapshot.copy(), registries);
+    void restoreSnapshot(CompoundTag snapshot) {
+        MineRunData restored = load(snapshot.copy());
         schema = restored.schema;
         status = restored.status;
         runId = restored.runId;
@@ -369,7 +359,7 @@ public class MineRunData extends SavedData {
         setDirty();
     }
 
-    public static MineRunData load(CompoundTag tag, HolderLookup.Provider registries) {
+    public static MineRunData load(CompoundTag tag) {
         MineRunData data = new MineRunData();
         int savedSchema = tag.getInt("schema");
         if (savedSchema > SCHEMA) {
@@ -436,7 +426,7 @@ public class MineRunData extends SavedData {
                 UUID uuid = UUID.fromString(key);
                 ResourceKey<Level> dim = ResourceKey.create(
                         net.minecraft.core.registries.Registries.DIMENSION,
-                        ResourceLocation.parse(rt.getString("dim")));
+                        new ResourceLocation(rt.getString("dim")));
                 data.returnPoints.put(uuid, new ReturnPoint(
                         dim, rt.getDouble("x"), rt.getDouble("y"), rt.getDouble("z"),
                         rt.getFloat("yaw"), rt.getFloat("pitch")));
@@ -563,7 +553,7 @@ public class MineRunData extends SavedData {
             try {
                 CompoundTag saved = (CompoundTag) element;
                 String savedRunId = saved.getString("runId");
-                ResourceLocation id = ResourceLocation.parse(saved.getString("id"));
+                ResourceLocation id = new ResourceLocation(saved.getString("id"));
                 OwnedVolume volume = OwnedVolume.load(saved.getCompound("volume"));
                 if (!savedRunId.equals(runId) || id == null || !isValidSafeZone(id, volume)) {
                     continue;
@@ -584,8 +574,8 @@ public class MineRunData extends SavedData {
             try {
                 CompoundTag saved = (CompoundTag) element;
                 String savedRunId = saved.getString("runId");
-                ResourceLocation dimensionId = ResourceLocation.parse(saved.getString("dim"));
-                ResourceLocation blockId = ResourceLocation.parse(saved.getString("block"));
+                ResourceLocation dimensionId = new ResourceLocation(saved.getString("dim"));
+                ResourceLocation blockId = new ResourceLocation(saved.getString("block"));
                 int[] coordinates = saved.getIntArray("pos");
                 if (coordinates.length != 3 || !savedRunId.equals(runId)) {
                     continue;
@@ -663,8 +653,8 @@ public class MineRunData extends SavedData {
                 CompoundTag saved = (CompoundTag) element;
                 UUID uuid = UUID.fromString(saved.getString("uuid"));
                 String savedRunId = saved.getString("runId");
-                ResourceLocation entityType = ResourceLocation.parse(saved.getString("entityType"));
-                ResourceLocation dimensionId = ResourceLocation.parse(saved.getString("dim"));
+                ResourceLocation entityType = new ResourceLocation(saved.getString("entityType"));
+                ResourceLocation dimensionId = new ResourceLocation(saved.getString("dim"));
                 int[] coordinates = saved.getIntArray("pos");
                 if (coordinates.length != 3) continue;
                 BlockPos pos = new BlockPos(coordinates[0], coordinates[1], coordinates[2]);
@@ -1023,7 +1013,7 @@ public class MineRunData extends SavedData {
 
     public boolean registerSafeZone(String id, OwnedVolume volume) {
         try {
-            return registerSafeZone(ResourceLocation.parse(id), volume);
+            return registerSafeZone(new ResourceLocation(id), volume);
         } catch (RuntimeException ignored) {
             return false;
         }
@@ -1079,7 +1069,7 @@ public class MineRunData extends SavedData {
 
     public static ResourceLocation checkpointZoneId(String stationId) {
         if (!isValidCheckpointId(stationId)) return null;
-        return ResourceLocation.fromNamespaceAndPath("dawnmine", "checkpoint/" + stationId);
+        return new ResourceLocation("dawnmine", "checkpoint/" + stationId);
     }
 
     private static boolean isValidCheckpointId(String id) {
@@ -1097,7 +1087,7 @@ public class MineRunData extends SavedData {
 
     public boolean removeSafeZone(String id) {
         try {
-            return removeSafeZone(ResourceLocation.parse(id));
+            return removeSafeZone(new ResourceLocation(id));
         } catch (RuntimeException ignored) {
             return false;
         }

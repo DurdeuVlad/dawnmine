@@ -4,17 +4,17 @@ import com.dwurdy.dawnmine.Dawnmine;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
- * Authoritative NeoForge SERVER configuration for Dawnmine.
+ * Authoritative Forge SERVER configuration for Dawnmine.
  *
  * <p>Values are stored in {@code <world>/serverconfig/dawnmine-server.toml}
  * on the dedicated server. Every key is also writable in game through
  * {@code /dawnmine config set}, which applies the same bounds.
  */
 public final class DawnmineConfig {
-    public static final ModConfigSpec SPEC;
+    public static final ForgeConfigSpec SPEC;
 
     /** Hard safety bounds for the optional Netherrack setting. See Decision.md. */
     public static final int NETHERRACK_INTERVAL_MIN = 256;
@@ -30,23 +30,23 @@ public final class DawnmineConfig {
     public static final int RESET_WARNING_MAX_MINUTES = 720;
     public static final int RESET_WARNING_MAX_COUNT = 8;
 
-    private static final ModConfigSpec.ConfigValue<Integer> RESET_HOUR;
-    private static final ModConfigSpec.ConfigValue<Integer> RESET_MINUTE;
-    private static final ModConfigSpec.ConfigValue<String> RESET_TIME_ZONE;
-    private static final ModConfigSpec.ConfigValue<List<? extends Integer>> RESET_WARNING_MINUTES;
-    private static final ModConfigSpec.ConfigValue<Boolean> NETHERRACK_ENABLED;
-    private static final ModConfigSpec.ConfigValue<Integer> NETHERRACK_COLUMN_INTERVAL;
-    private static final ModConfigSpec.ConfigValue<Integer> MINE_REGION_RADIUS_CHUNKS;
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> STRUCTURE_SITES;
+    private static final ForgeConfigSpec.ConfigValue<Integer> RESET_HOUR;
+    private static final ForgeConfigSpec.ConfigValue<Integer> RESET_MINUTE;
+    private static final ForgeConfigSpec.ConfigValue<String> RESET_TIME_ZONE;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>> RESET_WARNING_MINUTES;
+    private static final ForgeConfigSpec.ConfigValue<Boolean> NETHERRACK_ENABLED;
+    private static final ForgeConfigSpec.ConfigValue<Integer> NETHERRACK_COLUMN_INTERVAL;
+    private static final ForgeConfigSpec.ConfigValue<Integer> MINE_REGION_RADIUS_CHUNKS;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> STRUCTURE_SITES;
 
-    private static final ModConfigSpec.ConfigValue<Boolean> AUTO_SETUP;
-    private static final ModConfigSpec.ConfigValue<Boolean> JOIN_HINT;
-    private static final ModConfigSpec.ConfigValue<Boolean> FOREMAN_BOSS;
-    private static final ModConfigSpec.ConfigValue<Boolean> ORE_DISCOVERY;
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> ORE_DISCOVERY_EXCLUDED;
+    private static final ForgeConfigSpec.ConfigValue<Boolean> AUTO_SETUP;
+    private static final ForgeConfigSpec.ConfigValue<Boolean> JOIN_HINT;
+    private static final ForgeConfigSpec.ConfigValue<Boolean> FOREMAN_BOSS;
+    private static final ForgeConfigSpec.ConfigValue<Boolean> ORE_DISCOVERY;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ORE_DISCOVERY_EXCLUDED;
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
 
         builder.comment(
                         "Dawnmine server settings.",
@@ -57,7 +57,7 @@ public final class DawnmineConfig {
         AUTO_SETUP = builder.comment(
                         "Create the mine by itself when a world has none yet. Default off: the first",
                         "setup writes about 16,000 chunks in the background, so an operator starts it with",
-                        "'/dawnmine setup initialize'. Modpacks can ship this file with it turned on, so that",
+                        "'/dawnmine setup initialize'. Modpacks can ship this file, turned on, in defaultconfigs/, so that",
                         "players find an open mine without any command.")
                 .define("autoSetup", false);
 
@@ -86,7 +86,7 @@ public final class DawnmineConfig {
                                 + " entries are used. An empty list disables warnings.",
                         "Warnings only reach players inside the mine; staff see reset diagnostics",
                         "in '/dawnmine status' and the server log.")
-                .defineList("resetWarningMinutes", List.of(15, 5, 1), () -> 5,
+                .defineList("resetWarningMinutes", List.of(15, 5, 1),
                         o -> o instanceof Integer i
                                 && i >= RESET_WARNING_MIN_MINUTES && i <= RESET_WARNING_MAX_MINUTES);
 
@@ -125,7 +125,7 @@ public final class DawnmineConfig {
                 .define("foremanBoss", true);
 
         ORE_DISCOVERY = builder.comment(
-                        "Add the ores of other installed mods to the mine by their common tag (c:ores).",
+                        "Add the ores of other installed mods to the mine by their common tag (forge:ores).",
                         "The tool an ore needs decides its layer: stone or less in the Upper Galleries,",
                         "iron in the Middle Descent, diamond in the Chaos Depths, and ores that grow in",
                         "netherrack in the Nether Layer. End ores and ores that need more than a diamond",
@@ -136,7 +136,7 @@ public final class DawnmineConfig {
                         "Ores that oreDiscovery must leave out: 'modid:block' or 'modid:*'.",
                         "To place single ores yourself, ship a data pack with",
                         "data/<any>/ore_catalog/<any>.json in the format of dawnmine's own file.")
-                .defineListAllowEmpty("oreDiscoveryExcluded", List.of(), () -> "modid:block",
+                .defineListAllowEmpty("oreDiscoveryExcluded", List.of(),
                         o -> o instanceof String s && s.matches("[a-z0-9_.\\-]+:([a-z0-9_/\\-.]+|\\*)"));
 
         STRUCTURE_SITES = builder.comment(
@@ -155,7 +155,6 @@ public final class DawnmineConfig {
                                 "valhelsia_structures:spawner_room=1",
                                 "betterdungeons:skeleton_dungeon=1",
                                 "betterdungeons:small_dungeon=2"),
-                        () -> "minecraft:mineshaft=1",
                         o -> o instanceof String s
                                 && s.matches("[a-z0-9_.\\-]+:[a-z0-9_/\\-.]+=[0-9]+"));
 
@@ -237,31 +236,31 @@ public final class DawnmineConfig {
         return MINE_REGION_RADIUS_CHUNKS.get();
     }
 
-    public static ModConfigSpec.ConfigValue<Integer> resetHourValue() {
+    public static ForgeConfigSpec.ConfigValue<Integer> resetHourValue() {
         return RESET_HOUR;
     }
 
-    public static ModConfigSpec.ConfigValue<Integer> resetMinuteValue() {
+    public static ForgeConfigSpec.ConfigValue<Integer> resetMinuteValue() {
         return RESET_MINUTE;
     }
 
-    public static ModConfigSpec.ConfigValue<String> resetTimeZoneValue() {
+    public static ForgeConfigSpec.ConfigValue<String> resetTimeZoneValue() {
         return RESET_TIME_ZONE;
     }
 
-    public static ModConfigSpec.ConfigValue<List<? extends Integer>> resetWarningMinutesValue() {
+    public static ForgeConfigSpec.ConfigValue<List<? extends Integer>> resetWarningMinutesValue() {
         return RESET_WARNING_MINUTES;
     }
 
-    public static ModConfigSpec.ConfigValue<Boolean> netherrackEnabledValue() {
+    public static ForgeConfigSpec.ConfigValue<Boolean> netherrackEnabledValue() {
         return NETHERRACK_ENABLED;
     }
 
-    public static ModConfigSpec.ConfigValue<Integer> netherrackColumnIntervalValue() {
+    public static ForgeConfigSpec.ConfigValue<Integer> netherrackColumnIntervalValue() {
         return NETHERRACK_COLUMN_INTERVAL;
     }
 
-    public static ModConfigSpec.ConfigValue<Integer> mineRegionRadiusChunksValue() {
+    public static ForgeConfigSpec.ConfigValue<Integer> mineRegionRadiusChunksValue() {
         return MINE_REGION_RADIUS_CHUNKS;
     }
 
@@ -286,19 +285,19 @@ public final class DawnmineConfig {
         return SPEC.isLoaded() ? List.copyOf(ORE_DISCOVERY_EXCLUDED.get()) : List.of();
     }
 
-    public static ModConfigSpec.ConfigValue<Boolean> autoSetupValue() {
+    public static ForgeConfigSpec.ConfigValue<Boolean> autoSetupValue() {
         return AUTO_SETUP;
     }
 
-    public static ModConfigSpec.ConfigValue<Boolean> joinHintValue() {
+    public static ForgeConfigSpec.ConfigValue<Boolean> joinHintValue() {
         return JOIN_HINT;
     }
 
-    public static ModConfigSpec.ConfigValue<Boolean> foremanBossValue() {
+    public static ForgeConfigSpec.ConfigValue<Boolean> foremanBossValue() {
         return FOREMAN_BOSS;
     }
 
-    public static ModConfigSpec.ConfigValue<Boolean> oreDiscoveryValue() {
+    public static ForgeConfigSpec.ConfigValue<Boolean> oreDiscoveryValue() {
         return ORE_DISCOVERY;
     }
 

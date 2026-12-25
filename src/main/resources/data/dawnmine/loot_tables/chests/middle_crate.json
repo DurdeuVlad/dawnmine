@@ -97,19 +97,13 @@
       "name": "main"
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "werewolves"
-        }
-      ],
       "name": "dawnmine_werewolves",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 2,
-          "name": "werewolves:raw_silver",
+          "name": "dawnmine:crate_loot/werewolves/raw_silver",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -119,7 +113,8 @@
                 "max": 3
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",
@@ -128,19 +123,13 @@
       ]
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "abyssal_decor"
-        }
-      ],
       "name": "dawnmine_abyssal_decor",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "abyssal_decor:raw_seabrass",
+          "name": "dawnmine:crate_loot/abyssal_decor/raw_seabrass",
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -150,7 +139,8 @@
                 "max": 2
               }
             }
-          ]
+          ],
+          "expand": true
         },
         {
           "type": "minecraft:empty",
@@ -159,24 +149,20 @@
       ]
     },
     {
-      "neoforge:conditions": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "jewelry"
-        }
-      ],
       "name": "dawnmine_jewelry",
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "jewelry:ruby"
+          "name": "dawnmine:crate_loot/jewelry/ruby",
+          "expand": true
         },
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
           "weight": 1,
-          "name": "jewelry:sapphire"
+          "name": "dawnmine:crate_loot/jewelry/sapphire",
+          "expand": true
         },
         {
           "type": "minecraft:empty",

@@ -244,7 +244,7 @@ public final class HubBuilder {
 
     private static String junctionBlock(int x, int z) {
         if (x == 0 && z == 0) {
-            return "minecraft:chiseled_tuff";
+            return "minecraft:chiseled_deepslate";
         }
         if (x == 0 || z == 0) {
             return "minecraft:polished_deepslate";
