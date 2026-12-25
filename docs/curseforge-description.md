@@ -44,14 +44,14 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 
 ## For server owners and modpack makers
 
-- **Works in any NeoForge 1.21.1 pack.** No required mods. Ores, chests and rewards adapt to what is installed, and an updated mod list starts a fresh mine by itself.
+- **Works in any NeoForge 1.21.1 or Forge 1.20.1 pack.** No required mods. Ores, chests and rewards adapt to what is installed, and an updated mod list starts a fresh mine by itself.
 - **Server side only.** Players join with a normal client and install nothing. It also runs in single player, where the host can set it up without cheats.
 - **No setup needed if you want none.** Set `autoSetup = true` and ship the file with your pack: every new world gets its mine without a command.
 - **Grave mods work.** Graves inside the mine can be opened and broken by players.
 - **Touches nothing else.** Everything lives in the `dawnmine:mine` dimension. The overworld, spawn and your other dimensions are never edited, and the mod never builds overworld blocks.
 - **Guided setup.** `/dawnmine setup guide` marks each step `[done]`, `[next]` or `[todo]` and names the exact command to run.
 - **Self-healing.** If a boot interrupts setup or a reset halts, `/dawnmine recover check` explains it and `/dawnmine recover repair` fixes only mine-owned state.
-- **Config with bounds.** `/dawnmine config get` or `set`, or the file `config/dawnmine-server.toml`, validated on every change.
+- **Config with bounds.** `/dawnmine config get` or `set`, or the file `config/dawnmine-server.toml` (on 1.20.1: `serverconfig/dawnmine-server.toml` in the world folder), validated on every change.
 
 | Command | Who | What it does |
 | --- | --- | --- |
@@ -79,9 +79,9 @@ From then on the mine rebuilds itself every day. A mine takes about 100 MB of di
 
 ## Requirements
 
-- Minecraft **1.21.1**, NeoForge **21.1**, Java 21.
+- Minecraft **1.21.1** with NeoForge **21.1** and Java 21, or Minecraft **1.20.1** with Forge **47.1.10** or newer (or NeoForge 47.1) and Java 17. Take the file made for your version.
 - Needed on the server only. In single player, put it in your own `mods/` folder.
-- No other mods are needed. Tested alone, beside 42 popular mods (Create, Farmer's Delight, Lootr, Corpse, Lithium, ModernFix, Mowzie's Mobs and others), and built on the Rustic Craft 2 pack.
+- No other mods are needed. On 1.21.1 it is tested alone, beside 42 popular mods (Create, Farmer's Delight, Lootr, Corpse, Lithium, ModernFix, Mowzie's Mobs and others), and built on the Rustic Craft 2 pack. On 1.20.1 it is tested alone and beside Create, Mekanism, Valhelsia Structures and YUNG's Better Dungeons.
 
 ## FAQ
 
