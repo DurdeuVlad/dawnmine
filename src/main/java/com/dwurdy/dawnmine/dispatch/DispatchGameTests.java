@@ -24,6 +24,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
@@ -63,6 +64,53 @@ public final class DispatchGameTests {
         helper.assertValueEqual(back.unreadableCount(owner), 0, "kept stacks once the mod is back");
         helper.assertTrue(back.contents(owner).get(3).is(Items.EMERALD), "the stack did not return to its slot");
         helper.succeed();
+    }
+
+    /** A world that moves from Minecraft 1.20.1 brings lockers in the item format of that version. */
+    @GameTest(template = "empty")
+    public static void lockerFromMinecraft1201KeepsItsItems(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        UUID owner = UUID.randomUUID();
+        CompoundTag diamonds = oldLockerSlot(0, "minecraft:diamond", 64);
+        CompoundTag sword = oldLockerSlot(1, "minecraft:netherite_sword", 1);
+        CompoundTag name = new CompoundTag();
+        name.putString("Name", "{\"text\":\"Dawnbreaker\"}");
+        CompoundTag sharpness = new CompoundTag();
+        sharpness.putString("id", "minecraft:sharpness");
+        sharpness.putShort("lvl", (short) 5);
+        ListTag enchantments = new ListTag();
+        enchantments.add(sharpness);
+        CompoundTag data = new CompoundTag();
+        data.put("display", name);
+        data.put("Enchantments", enchantments);
+        sword.getCompound("item").put("tag", data);
+
+        DispatchData loaded = DispatchData.load(
+                locker(owner, diamonds, sword, oldLockerSlot(2, "gonemod:gem", 9)), registries);
+        // Saving and reading again must change nothing, also for the stack whose mod is missing.
+        CompoundTag again = loaded.save(new CompoundTag(), registries);
+        for (DispatchData locker : java.util.List.of(loaded, DispatchData.load(again, registries))) {
+            helper.assertValueEqual(locker.contents(owner).get(0).getCount(), 64, "diamonds");
+            ItemStack restored = locker.contents(owner).get(1);
+            helper.assertValueEqual(restored.getHoverName().getString(), "Dawnbreaker", "sword name");
+            helper.assertValueEqual(restored.getEnchantmentLevel(registries.holderOrThrow(Enchantments.SHARPNESS)),
+                    5, "sharpness level");
+            helper.assertValueEqual(locker.unreadableCount(owner), 1, "kept stacks");
+        }
+
+        // The missing mod returns after the move: its stack still has the old form and its full count.
+        again.getList("players", 10).getCompound(0).getList("unreadable", 10).getCompound(0)
+                .getCompound("item").putString("id", "minecraft:emerald");
+        ItemStack back = DispatchData.load(again, registries).contents(owner).get(2);
+        helper.assertTrue(back.is(Items.EMERALD) && back.getCount() == 9, "returned stack is " + back);
+        helper.succeed();
+    }
+
+    private static CompoundTag oldLockerSlot(int slot, String item, int count) {
+        CompoundTag tag = lockerSlot(slot, item);
+        tag.getCompound("item").remove("count");
+        tag.getCompound("item").putByte("Count", (byte) count);
+        return tag;
     }
 
     private static CompoundTag lockerSlot(int slot, String item) {
