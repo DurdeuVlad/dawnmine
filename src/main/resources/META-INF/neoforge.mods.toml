@@ -37,6 +37,9 @@ credits="Rustic Craft 2 team; generated cave artwork by the Dawnmine art set" #o
 displayTest="IGNORE_SERVER_ONLY" #optional
 
 # A dependency - use the . to indicate dependency for a specific modid. Dependencies are optional.
+[[mixins]]
+config="dawnmine.mixins.json"
+
 [[dependencies.${mod_id}]] #optional
     # the modid of the dependency
     modId="neoforge" #mandatory
