@@ -110,6 +110,7 @@ final class Tuning {
     /** What the next mine is made with, to be kept with the run. */
     String changes() {
         YamlConfiguration ores = empty();
+        ores.set("layout", plugin.settings().layout().save());
         ores.set("mineshafts", plugin.settings().mineshafts());
         ores.set("ore", values.getConfigurationSection("ore"));
         ores.set("density", values.getConfigurationSection("density"));

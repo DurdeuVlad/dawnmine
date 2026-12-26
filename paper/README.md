@@ -10,13 +10,14 @@ Java 21. Players need nothing installed. **Not released yet.**
    cores, and everybody is told when it opens.
 3. For a way in without a command, look at a lodestone in the overworld and run `/dawnmine teleporter bind`.
 
-`/dawnmine help` lists every command. `dawnmine.use` lets players in (on by default), `dawnmine.admin` is for staff.
+`/dawnmine help` lists every command. `dawnmine.enter` lets players in and
+`dawnmine.checkpoint` lets them travel to checkpoints (both on by default); `dawnmine.admin` is for staff.
 
 ## Change the rules
 
 | What | Where |
 |---|---|
-| Reset time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, the Foreman, mineshafts, size | `plugins/Dawnmine/config.yml` or `/dawnmine config set <name> <value>` |
+| Reset days, time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, what monsters drop, the Foreman, mineshafts, the size and layout of the mine | `plugins/Dawnmine/config.yml` or `/dawnmine config set <name> <value>` |
 | Ores, monsters, their strength, chest loot | `/dawnmine config ore`, `density`, `mobs`, `difficulty`, `loot`; saved in `plugins/Dawnmine/overrides.yml` |
 
 `/dawnmine config get <name>` says what a setting does, what it accepts, and when a change applies.

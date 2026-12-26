@@ -1,7 +1,9 @@
 package com.dwurdy.dawnmine.paper;
 
 import com.dwurdy.dawnmine.cave.CheckpointSites;
+import com.dwurdy.dawnmine.run.ResetDays;
 import com.google.gson.JsonElement;
+import com.dwurdy.dawnmine.run.ResetDays;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,7 +28,7 @@ final class Guide {
 
     private Guide() { }
 
-    static List<Component> lines() {
+    static List<Component> lines(ResetDays days) {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.text("=== What the mine holds ===", NamedTextColor.GOLD));
         for (int layer = 0; layer < Rules.LAYERS.size(); layer++) {
@@ -48,7 +50,7 @@ final class Guide {
                         .append(Component.text(": " + upgrade.get("hint").getAsString())));
             }
         }
-        lines.add(Component.text("Everything you carry out is yours to keep. The mine is new every day."));
+        lines.add(Component.text("Everything you carry out is yours to keep. The mine is new " + days.rhythm() + "."));
         return lines;
     }
 

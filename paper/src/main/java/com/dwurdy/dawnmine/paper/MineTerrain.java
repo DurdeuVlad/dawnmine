@@ -8,6 +8,7 @@ import com.dwurdy.dawnmine.cave.ForemanLair;
 import com.dwurdy.dawnmine.cave.Landmarks;
 import com.dwurdy.dawnmine.cave.LampTrails;
 import com.dwurdy.dawnmine.cave.LayerRock;
+import com.dwurdy.dawnmine.cave.MineLayout;
 import com.dwurdy.dawnmine.cave.LootSites;
 import com.dwurdy.dawnmine.cave.OreField;
 import com.dwurdy.dawnmine.generation.HubBuilder;
@@ -72,7 +73,7 @@ final class MineTerrain {
     MineTerrain(long seed, int radiusChunks, ConfigurationSection changes) {
         this.seed = seed;
         this.radiusChunks = radiusChunks;
-        stack = CaveStack.plan(radiusChunks, seed);
+        stack = CaveStack.plan(radiusChunks, seed, MineLayout.parse(changes.getString("layout")));
         layerRock = new LayerRock(stack, seed);
         ore = new OreField(stack, seed, Ores.tables(changes), Ores.density(changes));
         oreBlocks = new BlockData[ore.oreCount()];

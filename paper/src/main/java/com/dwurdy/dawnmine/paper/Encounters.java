@@ -70,6 +70,7 @@ final class Encounters implements Listener {
     private final MineRun run;
     private final SafeZones zones;
     private final Tuning tuning;
+    private final Settings settings;
     private final int totalCap;
     private final List<Layer> layers = new ArrayList<>();
     private final List<Reward> rewards = new ArrayList<>();
@@ -80,6 +81,7 @@ final class Encounters implements Listener {
     private int lastNotice = -1000;
 
     Encounters(DawnminePlugin plugin, MineRun run, SafeZones zones, Tuning tuning) {
+        settings = plugin.settings();
         this.plugin = plugin;
         this.run = run;
         this.zones = zones;
@@ -268,7 +270,7 @@ final class Encounters implements Listener {
 
     // ---------------------------------------------------------------- what makes a monster the mine's
 
-    /** Ties a monster to this run: it stays until somebody beats it, drops ore, and is gone with the run. */
+    /** Ties a monster to this run: it stays until somebody beats it, and is gone with the run. */
     Mob mark(Mob mob, String source, int layer, int level) {
         PersistentDataContainer data = mob.getPersistentDataContainer();
         data.set(RUN, PersistentDataType.LONG, run.seed());
@@ -358,9 +360,12 @@ final class Encounters implements Listener {
         }
         int layer = data.get(LAYER, PersistentDataType.INTEGER);
         Random random = java.util.concurrent.ThreadLocalRandom.current();
-        Material ore = Ores.drop(layer, random);
+        String drops = settings.word("mobDrops");
+        Material ore = drops.equals("normal") ? null : Ores.drop(layer, random);
         if (ore != null) {
-            event.getDrops().clear();
+            if (drops.equals("ore")) {
+                event.getDrops().clear();
+            }
             event.getDrops().add(new ItemStack(ore, Math.min(ore.getMaxStackSize(),
                     1 + Math.min(3, data.get(LEVEL, PersistentDataType.INTEGER) / 3))));
         }

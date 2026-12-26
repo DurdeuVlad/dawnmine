@@ -112,7 +112,7 @@ final class Rules implements Listener {
             return;
         }
         boolean ore = run.planned() && run.terrain().isOre(block.getType());
-        if (zones.contains(block.getLocation()) || !ore && !listed("breakableBlocks", block.getType())) {
+        if (zones.contains(block.getLocation()) || !ore && !settings.lists("breakableBlocks", block.getType())) {
             event.setCancelled(true);
             deny(event.getPlayer(), "Only ores can be mined here.");
         }
@@ -128,7 +128,7 @@ final class Rules implements Listener {
         if (type == Material.WALL_TORCH || type == Material.SOUL_WALL_TORCH) {
             event.setCancelled(true);
             deny(event.getPlayer(), "Torches go on the floor in the mine, not on walls.");
-        } else if (!listed("placeableBlocks", type)) {
+        } else if (!settings.lists("placeableBlocks", type)) {
             event.setCancelled(true);
             List<String> allowed = settings.list("placeableBlocks");
             deny(event.getPlayer(), allowed.isEmpty() ? "Nothing can be placed in the mine."
@@ -136,10 +136,6 @@ final class Rules implements Listener {
                     + String.join(", ", allowed.stream().map(id -> id.replace("minecraft:", "").replace('_', ' ')).toList())
                     + ".");
         }
-    }
-
-    private boolean listed(String setting, Material type) {
-        return settings.list(setting).contains(type.getKey().toString());
     }
 
     /** Tools that change a block (stripping, digging paths, tilling), and monsters that do. */

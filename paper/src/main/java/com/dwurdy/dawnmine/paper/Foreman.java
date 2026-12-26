@@ -87,11 +87,11 @@ final class Foreman implements Listener {
         return lair == null ? null : new Location(run.world(), lair.x() + 0.5, lair.y(), lair.z() + 0.5);
     }
 
-    /** One sentence for players about today's boss, or "" when there is none. */
+    /** One sentence for players about this run's boss, or "" when there is none. */
     String whereabouts() {
         Location home = home();
         return home == null ? "" : run.claimed(BEATEN)
-                ? "The Foreman has been beaten today. He is back with the next run."
+                ? "The Foreman has been beaten in this run. He is back with the next run."
                 : "The Foreman waits in the Nether Layer near x " + home.getBlockX() + ", z " + home.getBlockZ()
                 + ". Bring friends.";
     }

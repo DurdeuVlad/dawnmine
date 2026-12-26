@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -26,25 +25,17 @@ final class DailyReset {
         this.settings = settings;
     }
 
-    /** The next time the mine really resets, also when it does so only every few days. */
-    ZonedDateTime next(ZonedDateTime now) {
-        ZonedDateTime next = ResetSchedule.nextOccurrence(now, settings.number("resetHour"),
-                settings.number("resetMinute"));
-        while (!isResetDay(next)) {
-            next = ResetSchedule.nextOccurrence(next, settings.number("resetHour"), settings.number("resetMinute"));
-        }
-        return next;
-    }
-
-    /** Days are counted from the last scheduled reset; a reset by hand does not move them. */
-    private boolean isResetDay(ZonedDateTime at) {
-        return run.lastDue().isEmpty() || ChronoUnit.DAYS.between(
-                LocalDateTime.parse(run.lastDue()).toLocalDate(), at.toLocalDate()) >= settings.number("resetEveryDays");
+    private ZonedDateTime next(ZonedDateTime now) {
+        return ResetSchedule.nextOccurrence(now, settings.number("resetHour"), settings.number("resetMinute"),
+                settings.resetDays());
     }
 
     String describe() {
         ZonedDateTime now = ZonedDateTime.now(settings.resetZone());
         ZonedDateTime next = next(now);
+        if (next == null) {
+            return "only when staff run '/dawnmine reset now'";
+        }
         Duration left = Duration.between(now, next);
         return next.toLocalDate() + " " + next.toLocalTime() + " (" + next.getZone() + "), in "
                 + left.toHours() + " h " + left.toMinutesPart() + " min";
@@ -57,8 +48,14 @@ final class DailyReset {
         }
         int hour = settings.number("resetHour");
         int minute = settings.number("resetMinute");
-        String schedule = ResetSchedule.signature(hour, minute, now.getZone());
-        ZonedDateTime due = ResetSchedule.lastOccurrence(now, hour, minute);
+        String schedule = ResetSchedule.signature(hour, minute, now.getZone(), settings.resetDays());
+        ZonedDateTime due = ResetSchedule.lastOccurrence(now, hour, minute, settings.resetDays());
+        if (due == null) {
+            if (!run.schedule().equals(schedule)) {
+                run.noteDue(run.lastDue(), schedule);
+            }
+            return;
+        }
         boolean moved = !run.schedule().isEmpty() && !run.schedule().equals(schedule);
         if (run.status() == MineRun.Status.UNINITIALIZED || run.lastDue().isEmpty() || moved) {
             // No mine to reset, or a time nobody was warned about: the past does not count, the next one does.
@@ -70,7 +67,7 @@ final class DailyReset {
             }
             return;
         }
-        if (due.toLocalDateTime().isAfter(LocalDateTime.parse(run.lastDue())) && isResetDay(due)) {
+        if (due.toLocalDateTime().isAfter(LocalDateTime.parse(run.lastDue()))) {
             run.noteDue(ResetSchedule.key(due), schedule);
             plugin.reset("The daily reset of " + LocalDate.from(due) + " " + due.toLocalTime(), false);
             return;

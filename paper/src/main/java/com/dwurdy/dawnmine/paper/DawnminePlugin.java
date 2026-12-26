@@ -137,7 +137,7 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
         tellStaff(why + " started; the mine is closed until the new one is ready.");
         foreman.withdraw();
         run.world().getPlayers().forEach(player -> {
-            player.sendPlainMessage((repair ? "The Dawnmine is being repaired." : "The Dawnmine is resetting for a new day.")
+            player.sendPlainMessage((repair ? "The Dawnmine is being repaired." : "The Dawnmine is resetting for a new run.")
                     + " You are taken to the surface with "
                     + "everything you carry.");
             travel.leave(player);

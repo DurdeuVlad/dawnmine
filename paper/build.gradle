@@ -31,6 +31,7 @@ sourceSets.main.java {
     include 'com/dwurdy/dawnmine/generation/OreRarity.java'
     include 'com/dwurdy/dawnmine/generation/SegmentGeometry.java'
     include 'com/dwurdy/dawnmine/protection/CombatPolicy.java'
+    include 'com/dwurdy/dawnmine/run/ResetDays.java'
     include 'com/dwurdy/dawnmine/run/ResetSchedule.java'
     include 'com/dwurdy/dawnmine/census/CensusSnapshot.java'
     include 'com/dwurdy/dawnmine/census/CellSet.java'

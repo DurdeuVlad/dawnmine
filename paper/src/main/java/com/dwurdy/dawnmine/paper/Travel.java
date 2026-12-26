@@ -35,6 +35,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** Every way into the mine, through it and out of it: commands, lodestones, checkpoints, and coming back online. */
 final class Travel implements Listener {
+    private static final String ENTER = "dawnmine.enter";
     private static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
             + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
@@ -85,7 +86,7 @@ final class Travel implements Listener {
             case UNINITIALIZED -> "The mine is not open yet; staff can open it with '/dawnmine setup initialize'.";
             case PREPARING -> "The mine is still being prepared (" + run.percent()
                     + "% done). It opens when that is finished, and everyone is told.";
-            case RESETTING -> "The mine is resetting for a new day; everyone is told when it reopens.";
+            case RESETTING -> "The mine is resetting for a new run; everyone is told when it reopens.";
             case READY -> run.planned() ? null : "The mine opens in a few seconds.";
         };
     }
@@ -93,6 +94,10 @@ final class Travel implements Listener {
     void enter(Player player) {
         if (isInside(player)) {
             player.sendPlainMessage("You are already inside the Dawnmine.");
+            return;
+        }
+        if (!player.hasPermission(ENTER)) {
+            player.sendPlainMessage("You are not allowed to enter the mine on this server.");
             return;
         }
         TopoPos hub = HubLayout.LANDING;
@@ -264,6 +269,10 @@ final class Travel implements Listener {
             player.sendPlainMessage("Travel to checkpoints is switched off on this server; you have to walk.");
             return;
         }
+        if (!player.hasPermission("dawnmine.checkpoint")) {
+            player.sendPlainMessage("You are not allowed to travel to checkpoints by command on this server.");
+            return;
+        }
         if (heldByFight(player)) {
             return;
         }
@@ -271,7 +280,7 @@ final class Travel implements Listener {
                 && destinations().stream().anyMatch(open -> open.id().equals(id))
                 ? run.terrain().checkpoints.byId(id) : null;
         if (site == null) {
-            player.sendPlainMessage(closed != null ? closed : "Nobody has found that checkpoint today. "
+            player.sendPlainMessage(closed != null ? closed : "Nobody has found that checkpoint yet. "
                     + "'/dawnmine checkpoints' lists the ones you can travel to.");
             return;
         }
@@ -440,7 +449,7 @@ final class Travel implements Listener {
             if (closed() != null || feet.getType().isOccluding() || feet.getRelative(0, 1, 0).getType().isOccluding()) {
                 leave(player).thenAccept(left -> {
                     if (left) {
-                        player.sendPlainMessage("The Dawnmine reset for a new day while you were away - you were "
+                        player.sendPlainMessage("The Dawnmine reset for a new run while you were away - you were "
                                 + "moved to the surface with everything you carried.");
                     }
                 });
@@ -457,8 +466,9 @@ final class Travel implements Listener {
         if (run.status() == MineRun.Status.UNINITIALIZED && player.hasPermission("dawnmine.admin")) {
             tellOnce(player, SETUP_HINTED, "Dawnmine is installed, but this server has no mine yet. "
                     + "'/dawnmine setup initialize' creates it.");
-        } else if (run.status() == MineRun.Status.READY && player.hasPermission("dawnmine.use")) {
-            tellOnce(player, HINTED, "This server has a Dawnmine: one mine shared by everyone, new every day. "
+        } else if (run.status() == MineRun.Status.READY && player.hasPermission(ENTER)) {
+            tellOnce(player, HINTED, "This server has a Dawnmine: one mine shared by everyone, new "
+                    + plugin.settings().resetDays().rhythm() + ". "
                     + "'/dawnmine enter' takes you there, '/dawnmine help' explains it.");
         }
     }

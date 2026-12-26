@@ -1,5 +1,7 @@
 package com.dwurdy.dawnmine.paper;
 
+import com.dwurdy.dawnmine.cave.MineLayout;
+import com.dwurdy.dawnmine.run.ResetDays;
 import java.io.File;
 import java.io.IOException;
 import java.time.DateTimeException;
@@ -9,7 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Tag;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
@@ -45,6 +50,7 @@ final class Settings {
     }
 
     private static final Map<String, Key> KEYS = new LinkedHashMap<>();
+    private static final String BLOCKS = "blocks like minecraft:cobblestone, tags like #minecraft:logs, or * for all";
 
     static {
         flag("autoSetup", false, "create the mine by itself in a world that has none", Timing.RESTART);
@@ -53,7 +59,9 @@ final class Settings {
         number("resetMinute", 0, 0, 59, "local minute of the daily reset", Timing.NEXT_RESET);
         add(new Key("resetTimeZone", "server", "a time zone like Europe/Bucharest, or 'server' for the machine's own",
                 "time zone used for the reset clock", Timing.NEXT_RESET, Settings::zone, null, 0));
-        number("resetEveryDays", 1, 1, 30, "days from one scheduled reset to the next", Timing.NEXT_RESET);
+        add(new Key("resetDays", "every", "every, never, or weekdays like monday,thursday",
+                "the days the mine resets on; '/dawnmine reset now' works on any day", Timing.NEXT_RESET, Settings::days,
+                null, 0));
         list("resetWarningMinutes", List.of(15, 5, 1), "numbers from 1 to 720, at most 8 of them",
                 "minutes before the reset when players in the mine are warned", Timing.NEXT_RESET,
                 raw -> whole(raw, 1, 720), 8);
@@ -62,29 +70,44 @@ final class Settings {
                 Timing.NOW, Settings::pvp, null, 0));
         number("pvpTravelLockSeconds", 10, 0, 300,
                 "seconds after a hit between players in which neither can leave or travel", Timing.NOW);
-        list("breakableBlocks", List.of(), "blocks like minecraft:cobblestone",
+        list("breakableBlocks", List.of(), BLOCKS,
                 "blocks players can break besides the mine's ores; they are back after the next reset", Timing.NOW,
                 Settings::block, 500);
         list("placeableBlocks", List.of("minecraft:torch", "minecraft:soul_torch", "minecraft:ladder"),
-                "blocks like minecraft:cobblestone", "blocks players can place; gone after the next reset", Timing.NOW,
+                BLOCKS, "blocks players can place; gone after the next reset", Timing.NOW,
                 Settings::block, 500);
         flag("allowHazardItems", false, "players can use buckets, flint and steel, spawn eggs, minecarts and end "
                 + "crystals in the mine", Timing.NOW);
         flag("explosionsBreakBlocks", false, "creepers and other explosions break the mine's blocks", Timing.NOW);
         flag("mobsBreakBlocks", false, "monsters can change blocks and pick up items in the mine", Timing.NOW);
+        choice("mobDrops", "normal", List.of("normal", "ore", "both"),
+                "what the mine's monsters drop: what they drop anywhere, ore of their layer instead, or both",
+                Timing.NOW);
         choice("checkpointTravel", "discovered", List.of("discovered", "all", "off"),
-                "travel to checkpoints somebody found today, to all of them, or to none", Timing.NOW);
+                "travel to checkpoints somebody found in this run, to all of them, or to none", Timing.NOW);
         number("dispatchRows", 6, 1, 6, "rows of the private storage; stacks in lost rows are kept", Timing.NOW);
         flag("foremanBoss", true, "one boss per run in the deepest layer", Timing.NOW);
         number("foremanHealth", 300, 20, 1024, "the Foreman's health against one player", Timing.NOW);
         number("foremanHealthPerPlayer", 150, 0, 1024, "health he gains with every further player", Timing.NOW);
         number("foremanMaxHealth", 1000, 20, 1024, "the most health he can have", Timing.NOW);
-        number("foremanDamagePercent", 100, 0, 1000, "how hard he hits, in percent", Timing.NOW);
+        number("foremanDamagePercent", 100, 0, 500, "how hard he hits, in percent", Timing.NOW);
         number("foremanCrew", 6, 0, 20, "the most miners he calls at a time", Timing.NOW);
         list("structureSites", List.of(Mineshafts.ID + "=5"), Mineshafts.ID + "=<0 to 32>",
                 "how many mineshafts a mine has; the structures of other mods exist only in the Dawnmine mod",
                 Timing.NEXT_RUN, Settings::structure, 1);
         number("mineRegionRadiusChunks", 64, 64, 96, "radius of the mine in chunks", Timing.NEXT_RUN);
+        number("staircasesPerLayer", MineLayout.DEFAULT.staircases(), MineLayout.STAIRCASES_MIN,
+                MineLayout.STAIRCASES_MAX, "staircases down from every layer; each ends at a checkpoint",
+                Timing.NEXT_RUN);
+        number("cavePercent", 100, MineLayout.CAVE_PERCENT_MIN, MineLayout.CAVE_PERCENT_MAX,
+                "how much of the rock is open cavern: less makes tunnels, more makes wide halls", Timing.NEXT_RUN);
+        number("landmarkPercent", 100, 0, MineLayout.LANDMARK_PERCENT_MAX,
+                "side chambers such as geodes, ruins and camps, in percent of the normal number", Timing.NEXT_RUN);
+        number("cratePercent", 100, 0, MineLayout.CRATE_PERCENT_MAX,
+                "loot crates in the caves, in percent of the normal number", Timing.NEXT_RUN);
+        number("patrolPercent", 100, 0, MineLayout.PATROL_PERCENT_MAX,
+                "places in the caves where monsters wait, in percent; side chambers have their own", Timing.NEXT_RUN);
+        flag("lampTrails", true, "lamps from the hub to every staircase of the first layer", Timing.NEXT_RUN);
     }
 
     private final DawnminePlugin plugin;
@@ -185,12 +208,33 @@ final class Settings {
         return (Integer) values.get(name);
     }
 
-    @SuppressWarnings("unchecked")
     int mineshafts() {
         return this.<String>list("structureSites").stream()
                 .mapToInt(entry -> Integer.parseInt(entry.substring(entry.indexOf('=') + 1))).sum();
     }
 
+    MineLayout layout() {
+        return new MineLayout(number("staircasesPerLayer"), number("cavePercent"), number("landmarkPercent"),
+                number("cratePercent"), number("patrolPercent"), flag("lampTrails"));
+    }
+
+    ResetDays resetDays() {
+        return ResetDays.parse(word("resetDays")).orElse(ResetDays.EVERY);
+    }
+
+    /** Whether a list of blocks names this one, by itself, by a tag, or with "*". */
+    boolean lists(String name, Material block) {
+        return this.<String>list(name).stream().anyMatch(entry -> entry.equals("*")
+                || entry.equals(block.getKey().toString())
+                || entry.startsWith("#") && tag(entry) != null && tag(entry).isTagged(block));
+    }
+
+    private static Tag<Material> tag(String entry) {
+        NamespacedKey key = NamespacedKey.fromString(entry.substring(1));
+        return key == null ? null : Bukkit.getTag(Tag.REGISTRY_BLOCKS, key, Material.class);
+    }
+
+    @SuppressWarnings("unchecked")
     <T> List<T> list(String name) {
         return (List<T>) values.get(name);
     }
@@ -286,7 +330,22 @@ final class Settings {
         return raw.trim();
     }
 
+    private static String days(String raw) {
+        return ResetDays.parse(raw.equals("false") ? "never" : raw).orElseThrow(() ->
+                new IllegalArgumentException("'" + raw + "' is not every, never or a list of weekdays")).toString();
+    }
+
     private static String block(String raw) {
+        if (raw.equals("*")) {
+            return raw;
+        }
+        if (raw.startsWith("#")) {
+            String id = raw.contains(":") ? raw : "#minecraft:" + raw.substring(1);
+            if (tag(id) == null) {
+                throw new IllegalArgumentException("'" + raw + "' is not a block tag");
+            }
+            return id;
+        }
         Material material = Material.matchMaterial(raw);
         if (material == null || !material.isBlock()) {
             throw new IllegalArgumentException("'" + raw + "' is not a block");

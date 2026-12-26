@@ -37,11 +37,6 @@ final class DawnmineCommand implements BasicCommand {
     }
 
     @Override
-    public String permission() {
-        return "dawnmine.use";
-    }
-
-    @Override
     public void execute(CommandSourceStack source, String[] args) {
         CommandSender sender = source.getSender();
         String verb = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
@@ -74,7 +69,7 @@ final class DawnmineCommand implements BasicCommand {
                 }
             }
             case "checkpoints" -> checkpoints(sender, player);
-            case "progression" -> Guide.lines().forEach(sender::sendMessage);
+            case "progression" -> Guide.lines(settings.resetDays()).forEach(sender::sendMessage);
             case "setup" -> setup(sender, word(args, 1));
             case "teleporter" -> teleporter(sender, player, args);
             case "config" -> config(sender, args);
@@ -90,13 +85,13 @@ final class DawnmineCommand implements BasicCommand {
     }
 
     private void help(CommandSender sender) {
-        tell(sender, "=== Dawnmine ===", "A shared daily mine for everyone on the server.",
+        tell(sender, "=== Dawnmine ===", "One mine shared by everyone on the server, new " + settings.resetDays().rhythm() + ".",
                 "  /dawnmine status - is the mine open, and where is the Foreman?",
-                "  /dawnmine enter - go into today's mine",
+                "  /dawnmine enter - go into the mine",
                 travel.lodestone() == null ? null : "    or right-click the entry lodestone on the surface",
                 "  /dawnmine leave - back to the surface with everything you carry",
                 "  /dawnmine progression - which layer holds what, and the pickaxe it takes",
-                "  /dawnmine checkpoints - the nearest way down, and the checkpoints found today",
+                "  /dawnmine checkpoints - the nearest way down, and the checkpoints you can travel to",
                 "  /dawnmine checkpoint <id> - travel to one of them",
                 "  /dawnmine dispatch - open your private storage, the Foreman's Dispatch, in the hub or at a checkpoint");
         if (sender.hasPermission(DawnminePlugin.ADMIN)) {
@@ -111,7 +106,7 @@ final class DawnmineCommand implements BasicCommand {
                     "  /dawnmine reset status - when the next reset is",
                     "  /dawnmine reset now - make a new mine now",
                     "  /dawnmine recover check - count the blocks that differ from the plan",
-                    "  /dawnmine recover repair - make today's mine again as it was planned");
+                    "  /dawnmine recover repair - make this mine again as it was planned");
         }
     }
 
@@ -294,13 +289,14 @@ final class DawnmineCommand implements BasicCommand {
     private void recover(CommandSender sender, String what) {
         if (!what.equals("check") && !what.equals("repair")) {
             tell(sender, run.describe(), "'/dawnmine recover check' counts the blocks that are not as planned.",
-                    "'/dawnmine recover repair' makes today's mine again: same caves, all ores, chests and monsters back.");
+                    "'/dawnmine recover repair' makes this mine again: same caves, all ores, chests and monsters back.");
         } else if (run.busy() || !run.open()) {
             sender.sendPlainMessage("Not now. " + run.describe());
         } else if (what.equals("check")) {
             run.start(MineRun.Work.VERIFY);
             sender.sendPlainMessage("Comparing the mine with its plan; the result comes in a minute or two.");
         } else {
+            sender.sendPlainMessage("Repairing the mine; everyone inside is brought to the surface.");
             plugin.reset("A repair by " + sender.getName(), true);
         }
     }
