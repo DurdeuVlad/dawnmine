@@ -51,6 +51,7 @@ final class MineRun {
     private int sweep;
     /** The owner's ore changes this run was made with. */
     private String changes;
+    private int failedPlans;
     private String lastDue;
     private String schedule;
     /** Checkpoints somebody reached in this run; everybody can travel to them. */
@@ -277,8 +278,15 @@ final class MineRun {
             return;
         }
         if (terrain.isCompletedExceptionally()) {
-            return; // stays locked; the failure is in the log
+            // Nothing is built yet, so another seed can take over. If that fails too, the mine stays locked.
+            if (cursor == 0 && work != Work.VERIFY && failedPlans++ < 5) {
+                seed = new Random().nextLong();
+                plan();
+                save();
+            }
+            return;
         }
+        failedPlans = 0;
         if (work == Work.RESET && someoneInside()) {
             return;
         }

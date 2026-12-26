@@ -95,7 +95,7 @@ final class Settings {
         list("structureSites", List.of(Mineshafts.ID + "=5"), Mineshafts.ID + "=<0 to 32>",
                 "how many mineshafts a mine has; the structures of other mods exist only in the Dawnmine mod",
                 Timing.NEXT_RUN, Settings::structure, 1);
-        number("mineRegionRadiusChunks", 64, 64, 96, "radius of the mine in chunks", Timing.NEXT_RUN);
+        number("mineRegionRadiusChunks", 64, 48, 96, "radius of the mine in chunks", Timing.NEXT_RUN);
         number("staircasesPerLayer", MineLayout.DEFAULT.staircases(), MineLayout.STAIRCASES_MIN,
                 MineLayout.STAIRCASES_MAX, "staircases down from every layer; each ends at a checkpoint",
                 Timing.NEXT_RUN);
