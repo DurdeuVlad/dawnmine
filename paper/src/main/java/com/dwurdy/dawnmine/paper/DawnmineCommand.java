@@ -18,7 +18,7 @@ import org.bukkit.entity.Player;
 final class DawnmineCommand implements BasicCommand {
     private static final List<String> FOR_PLAYERS = List.of("help", "status", "enter", "leave", "progression",
             "checkpoints", "checkpoint", "dispatch");
-    private static final List<String> FOR_STAFF = List.of("setup", "teleporter", "config", "reset", "encounters", "verify");
+    private static final List<String> FOR_STAFF = List.of("setup", "teleporter", "config", "reset", "encounters", "recover");
 
     private final DawnminePlugin plugin;
     private final MineRun run;
@@ -80,14 +80,7 @@ final class DawnmineCommand implements BasicCommand {
             case "config" -> config(sender, args);
             case "reset" -> reset(sender, word(args, 1));
             case "encounters" -> encounters(sender, player, args);
-            case "verify" -> {
-                if (run.busy() || !run.open()) {
-                    sender.sendPlainMessage("Not now. " + run.describe());
-                } else {
-                    run.start(MineRun.Work.VERIFY);
-                    sender.sendPlainMessage("Comparing the mine with its plan; the result comes in a minute or two.");
-                }
-            }
+            case "recover" -> recover(sender, word(args, 1));
             default -> sender.sendPlainMessage("Unknown: '/dawnmine " + verb + "'. '/dawnmine help' lists everything.");
         }
     }
@@ -117,7 +110,8 @@ final class DawnmineCommand implements BasicCommand {
                     "  /dawnmine encounters - monsters; 'encounters wake' wakes those around you",
                     "  /dawnmine reset status - when the next reset is",
                     "  /dawnmine reset now - make a new mine now",
-                    "  /dawnmine verify - count the blocks that differ from the plan");
+                    "  /dawnmine recover check - count the blocks that differ from the plan",
+                    "  /dawnmine recover repair - make today's mine again as it was planned");
         }
     }
 
@@ -297,6 +291,20 @@ final class DawnmineCommand implements BasicCommand {
         }
     }
 
+    private void recover(CommandSender sender, String what) {
+        if (!what.equals("check") && !what.equals("repair")) {
+            tell(sender, run.describe(), "'/dawnmine recover check' counts the blocks that are not as planned.",
+                    "'/dawnmine recover repair' makes today's mine again: same caves, all ores, chests and monsters back.");
+        } else if (run.busy() || !run.open()) {
+            sender.sendPlainMessage("Not now. " + run.describe());
+        } else if (what.equals("check")) {
+            run.start(MineRun.Work.VERIFY);
+            sender.sendPlainMessage("Comparing the mine with its plan; the result comes in a minute or two.");
+        } else {
+            plugin.reset("A repair by " + sender.getName(), true);
+        }
+    }
+
     private void reset(CommandSender sender, String what) {
         if (!what.equals("now")) {
             tell(sender, "Next reset: " + schedule.describe() + ".", run.describe());
@@ -304,7 +312,7 @@ final class DawnmineCommand implements BasicCommand {
             sender.sendPlainMessage("Not now. " + run.describe());
         } else {
             sender.sendPlainMessage("Making a new mine.");
-            plugin.reset("A reset by " + sender.getName());
+            plugin.reset("A reset by " + sender.getName(), false);
         }
     }
 
@@ -344,6 +352,7 @@ final class DawnmineCommand implements BasicCommand {
                 case "teleporter" -> List.of("bind", "unbind", "status");
                 case "reset" -> List.of("status", "now");
                 case "encounters" -> List.of("status", "wake");
+                case "recover" -> List.of("check", "repair");
                 case "config" -> Stream.concat(Stream.of("get", "set", "add", "remove", "reset", "reload"),
                         TuningCommand.TOPICS.stream()).toList();
                 default -> List.of();

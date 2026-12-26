@@ -72,7 +72,7 @@ final class DailyReset {
         }
         if (due.toLocalDateTime().isAfter(LocalDateTime.parse(run.lastDue())) && isResetDay(due)) {
             run.noteDue(ResetSchedule.key(due), schedule);
-            plugin.reset("The daily reset of " + LocalDate.from(due) + " " + due.toLocalTime());
+            plugin.reset("The daily reset of " + LocalDate.from(due) + " " + due.toLocalTime(), false);
             return;
         }
         warn(now, next(now));

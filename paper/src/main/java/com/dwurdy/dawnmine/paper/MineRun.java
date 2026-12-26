@@ -243,15 +243,17 @@ final class MineRun {
         begin();
     }
 
-    /** Replaces the mine by a new one. The caller has sent the players away. */
-    void reset() {
+    /** Replaces the mine by a new one, or by itself as it was planned. The caller has sent the players away. */
+    void reset(boolean repair) {
         status = Status.RESETTING;
         work = Work.RESET;
-        seed = new Random().nextLong();
-        int wanted = plugin.settings().number("mineRegionRadiusChunks");
-        sweep = Math.max(radius, wanted);
-        radius = wanted;
-        changes = plugin.tuning().changes();
+        sweep = radius;
+        if (!repair) {
+            seed = new Random().nextLong();
+            radius = plugin.settings().number("mineRegionRadiusChunks");
+            sweep = Math.max(sweep, radius);
+            changes = plugin.tuning().changes();
+        }
         found.clear();
         claims.clear();
         plan();

@@ -1,21 +1,47 @@
 # Dawnmine for Paper
 
-The mine as a plugin for Paper servers. Minecraft 1.21.11, Java 21. **Work in progress: a test build.**
+The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. Minecraft 1.21.11,
+Java 21. Players need nothing installed. **Not released yet.**
 
-It is a Gradle build of its own that shares the cave planner (`cave/`, `topology/`, `OreRarity`) and the ore
-catalogue with the mod, so a seed gives the same caves in both. It uses only Paper's public API.
+## Set it up
+
+1. Put the jar in `plugins/` and start the server.
+2. Run `/dawnmine setup initialize`. The mine is built in the background, which takes about ten minutes on four
+   cores, and everybody is told when it opens.
+3. For a way in without a command, look at a lodestone in the overworld and run `/dawnmine teleporter bind`.
+
+`/dawnmine help` lists every command. `dawnmine.use` lets players in (on by default), `dawnmine.admin` is for staff.
+
+## Change the rules
+
+| What | Where |
+|---|---|
+| Reset time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, the Foreman, mineshafts, size | `plugins/Dawnmine/config.yml` or `/dawnmine config set <name> <value>` |
+| Ores, monsters, their strength, chest loot | `/dawnmine config ore`, `density`, `mobs`, `difficulty`, `loot`; saved in `plugins/Dawnmine/overrides.yml` |
+
+`/dawnmine config get <name>` says what a setting does, what it accepts, and when a change applies.
+
+## What differs from the mod
+
+- No integration with other mods: no ores, monsters or structures from them, and no Create machines.
+- The mineshafts are drawn by the plugin itself, because plugins cannot move the game's own into the rock. They have
+  no cave spider spawners. The structures of other mods in `structureSites` do not exist here.
+- The mod's developer reports (`/dawnmine census`, `rewards`) and its settings for old mines are left out.
+
+Minecraft logs a line for each monster with a name that dies. `log-named-deaths: false` in `spigot.yml` stops that.
+
+## How it works
+
+It is a Gradle build of its own that shares the cave planner (`cave/`, `topology/`, `OreRarity`) and the ore,
+monster and loot data with the mod, so a seed gives the same caves in both. It uses only Paper's public API.
 
     cd paper && ../gradlew build      # paper/build/libs/dawnmine-paper-<version>.jar
 
 | Part | How |
 |---|---|
 | The world `dawnmine:mine`, y -160 to 320 | a data pack inside the jar (`mine_pack`), found by `DawnmineBootstrap` |
-| Rock, caves, ore, landmarks, checkpoints | `MineTerrain`, a pure function of the run's seed |
+| Every block of the mine | `MineTerrain`, a pure function of the run's seed and the owner's ore and mineshaft settings |
 | New chunks | a `BlockPopulator` |
 | Reset | `MineRun` compares each chunk in the background and writes only the blocks that differ, 15 ms per tick |
-
-Commands so far: `/dawnmine status`, `enter`, `leave`; for operators `generate`, `reset`, `verify`
-(`verify` compares the whole mine with what its seed should give).
-
-Not in it yet: the hub, daily schedule and warnings, block and combat rules, mobs, the Foreman, loot, checkpoint
-travel, Dispatch storage, optional structures, settings.
+| A run's state | `run.yml`: an interrupted setup or reset goes on after a restart |
+| Private storage | `dispatch/<player id>.yml` |

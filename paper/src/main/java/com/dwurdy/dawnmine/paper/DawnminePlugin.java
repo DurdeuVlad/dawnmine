@@ -133,15 +133,16 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
     }
 
     /** Sends everybody out and builds a new mine. {@code why} starts the sentence staff read. */
-    void reset(String why) {
+    void reset(String why, boolean repair) {
         tellStaff(why + " started; the mine is closed until the new one is ready.");
         foreman.withdraw();
         run.world().getPlayers().forEach(player -> {
-            player.sendPlainMessage("The Dawnmine is resetting for a new day. You are taken to the surface with "
+            player.sendPlainMessage((repair ? "The Dawnmine is being repaired." : "The Dawnmine is resetting for a new day.")
+                    + " You are taken to the surface with "
                     + "everything you carry.");
             travel.leave(player);
         });
-        run.reset();
+        run.reset(repair);
     }
 
     /** A new mine is complete: finish what is not a block, then tell everybody. */
