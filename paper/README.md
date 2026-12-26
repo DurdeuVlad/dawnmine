@@ -1,12 +1,12 @@
 # Dawnmine for Paper
 
-The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. Minecraft 1.21.11,
-Java 21. Players need nothing installed. **Not released yet.**
+The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
+Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed. **Not released yet.**
 
 ## Set it up
 
 1. Put the jar in `plugins/` and start the server.
-2. Run `/dawnmine setup initialize`. The mine is built in the background, which takes about ten minutes on four
+2. Run `/dawnmine setup initialize`. The mine is built in the background, which takes 5 to 10 minutes on four
    cores, and everybody is told when it opens.
 3. For a way in without a command, look at a lodestone in the overworld and run `/dawnmine teleporter bind`.
 
@@ -20,6 +20,8 @@ Java 21. Players need nothing installed. **Not released yet.**
 | Reset days, time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, what monsters drop, the Foreman, mineshafts, the size and layout of the mine | `plugins/Dawnmine/config.yml` or `/dawnmine config set <name> <value>` |
 | Ores, monsters, their strength, chest loot | `/dawnmine config ore`, `density`, `mobs`, `difficulty`, `loot`; saved in `plugins/Dawnmine/overrides.yml` |
 
+The names, values and defaults are the mod's: see [docs/settings.md](../docs/settings.md). In `config.yml` they have
+no groups, and `structureSites` takes only `minecraft:mineshaft=<count>`.
 `/dawnmine config get <name>` says what a setting does, what it accepts, and when a change applies.
 
 ## What differs from the mod
