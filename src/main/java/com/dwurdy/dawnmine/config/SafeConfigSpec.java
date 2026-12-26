@@ -137,22 +137,26 @@ public final class SafeConfigSpec extends UnmodifiableConfigWrapper<ForgeConfigS
 
     /**
      * Forge asks this after it has read a changed file, and writes the defaults if the answer is no. For a file
-     * that stays empty the answer is yes, because {@link #acceptChange} then puts the settings in use back.
+     * that stays empty the answer is yes, because {@link #acceptChange} then puts the settings in use back. It is
+     * also yes for a file with a mistake: all that follows the mistake would become a default. The settings in use
+     * stay, and the owner can repair the file.
      */
     @Override
     public boolean isCorrect(CommentedConfig data) {
         boolean correct = config.isCorrect(data);
+        boolean unreadable = false;
         if (data instanceof CommentedFileConfig changed) {
             for (int attempt = 0; !correct && attempt < READ_ATTEMPTS && pause(); attempt++) {
                 try {
                     changed.load();
+                    unreadable = false;
                     correct = config.isCorrect(data);
                 } catch (ParsingException halfWritten) {
-                    // Read it again; a real mistake in the file is still there after the last attempt.
+                    unreadable = true; // Read it again; a real mistake is still there after the last attempt.
                 }
             }
         }
-        return correct || data.isEmpty();
+        return correct || unreadable || data.isEmpty();
     }
 
     @Override
