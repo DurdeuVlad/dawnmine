@@ -1,0 +1,76 @@
+// The Paper plugin. A build of its own: it needs neither NeoForge nor Minecraft's internals, only
+// Paper's public API, plus the cave planner it shares with the mod (plain Java, no Minecraft imports).
+plugins {
+    id 'java'
+}
+
+def modProperties = new Properties()
+file('../gradle.properties').withInputStream { modProperties.load(it) }
+
+group = modProperties.mod_group_id
+version = modProperties.mod_version
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def modJava = file('../src/main/java')
+sourceSets.main.java {
+    srcDir modJava
+    include 'com/dwurdy/dawnmine/paper/**'
+    include 'com/dwurdy/dawnmine/cave/**'
+    include 'com/dwurdy/dawnmine/generation/HubBuilder.java'
+    include 'com/dwurdy/dawnmine/generation/OreRarity.java'
+    include 'com/dwurdy/dawnmine/generation/SegmentGeometry.java'
+    include 'com/dwurdy/dawnmine/protection/CombatPolicy.java'
+    include 'com/dwurdy/dawnmine/run/ResetDays.java'
+    include 'com/dwurdy/dawnmine/run/ResetSchedule.java'
+    include 'com/dwurdy/dawnmine/census/CensusSnapshot.java'
+    include 'com/dwurdy/dawnmine/census/CellSet.java'
+    include 'com/dwurdy/dawnmine/topology/**'
+    exclude 'com/dwurdy/dawnmine/topology/MineTopology.java'
+    exclude 'com/dwurdy/dawnmine/topology/TopologyProfiles.java'
+    // The plugin has a small one of its own.
+    exclude { it.file == new File(modJava, 'com/dwurdy/dawnmine/generation/SegmentGeometry.java') }
+}
+
+def modData = '../src/main/resources/data/dawnmine'
+// The mod's loot, without the items of other mods: Minecraft refuses a whole table for one unknown item.
+def lootTables = tasks.register('lootTables') {
+    def from = file("$modData/loot_table")
+    def into = layout.buildDirectory.dir('loot_table').get().asFile
+    inputs.dir from
+    outputs.dir into
+    doLast {
+        from.eachFileRecurse(groovy.io.FileType.FILES) { json ->
+            def table = new groovy.json.JsonSlurper().parse(json)
+            table.pools.each { pool -> pool.entries.removeAll { it.name && !it.name.startsWith('minecraft:') } }
+            table.pools.removeAll { it.entries.isEmpty() }
+            def out = new File(into, from.toPath().relativize(json.toPath()).toString())
+            out.parentFile.mkdirs()
+            out.text = groovy.json.JsonOutput.toJson(table)
+        }
+    }
+}
+
+processResources {
+    // The mod's own tables, one copy for both.
+    from(modData) {
+        include 'ore_catalog/standard.json', 'encounters/standard.json', 'mine_rewards/standard.json',
+                'progression/standard.json'
+        into 'data'
+    }
+    from(lootTables) { into 'mine_pack/data/dawnmine/loot_table' }
+    inputs.property 'version', version
+    filesMatching('paper-plugin.yml') { expand version: version }
+}
+
+jar { archiveBaseName = 'dawnmine-paper' }

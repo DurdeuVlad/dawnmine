@@ -1,0 +1,26 @@
+{
+  "type": "dawnmine:mine",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "dawnmine:mine",
+      "features": false,
+      "lakes": false,
+      "structure_overrides": [],
+      "layers": [
+        {
+          "block": "minecraft:bedrock",
+          "height": 1
+        },
+        {
+          "block": "minecraft:stone",
+          "height": 478
+        },
+        {
+          "block": "minecraft:bedrock",
+          "height": 1
+        }
+      ]
+    }
+  }
+}
