@@ -2,6 +2,7 @@
 
 The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
 Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed.
+Beta, on [CurseForge](https://www.curseforge.com/minecraft/bukkit-plugins/dawnmine).
 
 ## Set it up
 

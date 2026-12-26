@@ -17,6 +17,7 @@ The mine is a large procedurally generated expedition inside its own dimension (
 
 - Minecraft **1.21.1**, NeoForge **21.1**, Java **21**. No other mods.
 - The Minecraft **1.20.1** version (Forge 47.1.10 or newer, Java 17) lives on the branch `ver/1.20.1`.
+- **Paper servers** (1.21.11, 26.1.2 and 26.3) have a plugin with the same mine: [CurseForge page](https://www.curseforge.com/minecraft/bukkit-plugins/dawnmine), [guide](paper/README.md).
 - Needed on the server only. Clients need no install; for single player, put it in your own `mods/` folder.
 
 ## Install
