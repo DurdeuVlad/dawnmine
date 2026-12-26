@@ -39,6 +39,7 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -51,7 +52,9 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import org.slf4j.Logger;
 
 /**
@@ -370,9 +373,30 @@ public final class ForemanBoss {
         }
     }
 
+    /** He is a wither skeleton, and those and piglins hunt each other. His fight is with the players. */
+    @SubscribeEvent
+    public void onTarget(LivingChangeTargetEvent event) {
+        if (event.getNewAboutToBeSetTarget()
+                instanceof Enemy && (isBoss(event.getEntity()) || isBoss(event.getNewAboutToBeSetTarget()))) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Stray arrows and fireballs of other monsters do not wear him down either. */
+    @SubscribeEvent
+    public void onHurt(LivingIncomingDamageEvent event) {
+        if (isBoss(event.getEntity()) && event.getSource().getEntity() instanceof Enemy) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static boolean isBoss(Entity entity) {
+        return bossId != null && entity.getUUID().equals(bossId);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onDeath(LivingDeathEvent event) {
-        if (bossId == null || !event.getEntity().getUUID().equals(bossId)
+        if (!isBoss(event.getEntity())
                 || !(event.getEntity().level() instanceof ServerLevel mine)) return;
         MineManager.get(mine.getServer()).data().claimEncounterSite(CLAIM);
         List<String> names = new ArrayList<>();
