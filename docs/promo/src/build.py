@@ -45,6 +45,6 @@ cards=[
 O2='/tmp/promo/dawnmine/gallery/'
 import shutil; shutil.rmtree(O2,ignore_errors=True)
 J=[(*c,O2+f'gallery-{k}.png') for k,c in cards]
-B2=dict(BRAND,tagline='One shared mine for the whole server, rebuilt every dawn.',chips=["NeoForge","1.21.1","Server side"])
+B2=dict(BRAND,tagline='One shared mine for the whole server, rebuilt every dawn.',chips=["NeoForge 1.21.1","Forge 1.20.1","Server side"])
 J.append((*header_banner(B2,HERO),O2+'banner.png'))
 render_all(J)
