@@ -12,15 +12,23 @@ final class DispatchContainer implements Container {
     private final DispatchData data;
     private final UUID owner;
     private final List<ItemStack> contents;
+    /** The slots in use; the things behind them stay stored until the server opens those rows again. */
+    private final int size;
 
+    /** All slots a player can have. */
     DispatchContainer(DispatchData data, UUID owner) {
+        this(data, owner, DispatchData.SLOT_COUNT);
+    }
+
+    DispatchContainer(DispatchData data, UUID owner, int size) {
         this.data = data;
         this.owner = owner;
         this.contents = data.contents(owner);
+        this.size = size;
     }
 
-    @Override public int getContainerSize() { return DispatchData.SLOT_COUNT; }
-    @Override public boolean isEmpty() { return contents.stream().allMatch(ItemStack::isEmpty); }
+    @Override public int getContainerSize() { return size; }
+    @Override public boolean isEmpty() { return contents.subList(0, size).stream().allMatch(ItemStack::isEmpty); }
     @Override public ItemStack getItem(int slot) { return slot >= 0 && slot < getContainerSize() ? contents.get(slot) : ItemStack.EMPTY; }
     @Override public ItemStack removeItem(int slot, int amount) {
         if (slot < 0 || slot >= getContainerSize()) return ItemStack.EMPTY;
@@ -44,7 +52,7 @@ final class DispatchContainer implements Container {
     @Override public void setChanged() { data.changed(); }
     @Override public boolean stillValid(Player player) { return player != null && player.getUUID().equals(owner); }
     @Override public void clearContent() {
-        for (int i = 0; i < contents.size(); i++) contents.set(i, ItemStack.EMPTY);
+        for (int i = 0; i < size; i++) contents.set(i, ItemStack.EMPTY);
         setChanged();
     }
     @Override public void startOpen(Player player) {}

@@ -23,7 +23,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 
 ## A new mine, every day
 
-- The mine resets daily at **06:00** by default. Hour, minute and time zone are config values.
+- The mine resets daily at **06:00** by default. Hour, minute, time zone and the days it resets on are settings: every day, only on some weekdays, or only when you say so.
 - Players inside get warnings **15, 5 and 1 minute** before, then entry locks.
 - Everyone is moved to the surface **with their full inventory**, the old mine is cleared and exactly one new mine is built.
 - When the new mine is ready, everyone on the server is told.
@@ -36,11 +36,17 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 - **Checkpoints** sit at every staircase foot on the Middle Descent, Chaos Depths and Nether Layer: a lit timber pad with a Dispatch barrel and a lodestone home. The first player to step on one opens it for the whole server. `/dawnmine checkpoints` lists the ones found today, and `/dawnmine checkpoint <id>` takes you there.
 - **Structures in the mine.** Each run fits vanilla mineshafts onto open cave floors, and places structures from Valhelsia Structures and YUNG's Better Dungeons when those mods are installed. Tread softly in Valhelsia's deep spawner rooms: their sculk shrieker can call a warden. You can add structures of other mods, as long as they fit into one cave layer, about 30 blocks high. The list is the `structureSites` setting, and structure chests use the layer's own loot table.
 
-## Fair play, enforced on the server
+## Fair play by default, your rules if you want them
 
-- Only the mine's generated ores can be broken. Walls, floors and rooms can't be dug through.
-- Only ordinary and soul torches and ladders can be placed.
-- No PvP anywhere in the mine.
+Out of the box only ores can be broken, only torches and ladders can be placed, and players can't hurt each other in the mine. Since 1.1.0 every one of these is a setting:
+
+- **PvP:** off, everywhere, or only in some layers, for example only in the two deepest. After a hit nobody can teleport out of the fight by command for 10 seconds.
+- **Building:** choose which blocks can be broken and placed, and whether creepers, TNT, buckets and fire work.
+- **The Foreman:** his health, damage and crew.
+- **The mine itself:** size, number of staircases, how open the caves are, and how many side chambers, loot crates and mobs there are. A changed layout arrives with the next mine.
+- **And more:** what mobs drop, checkpoint travel, storage size and reset days.
+
+The hub and the checkpoints always stay safe. All settings are explained in the [settings list](https://github.com/DurdeuVlad/dawnmine/blob/main/docs/settings.md).
 
 ## For server owners and modpack makers
 
@@ -51,7 +57,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 - **Touches nothing else.** Everything lives in the `dawnmine:mine` dimension. The overworld, spawn and your other dimensions are never edited, and the mod never builds overworld blocks.
 - **Guided setup.** `/dawnmine setup guide` marks each step `[done]`, `[next]` or `[todo]` and names the exact command to run.
 - **Self-healing.** If a boot interrupts setup or a reset halts, `/dawnmine recover check` explains it and `/dawnmine recover repair` fixes only mine-owned state.
-- **Config with bounds.** `/dawnmine config get` or `set`, or the file `config/dawnmine-server.toml`, validated on every change.
+- **Everything in game or in a file.** `/dawnmine config` lists every setting and marks what you changed. Change them there or in the file `config/dawnmine-server.toml` (on 1.20.1: `serverconfig/dawnmine-server.toml` in the world folder). Permission nodes for LuckPerms: `dawnmine.admin`, `dawnmine.enter`, `dawnmine.checkpoint`.
 
 | Command | Who | What it does |
 | --- | --- | --- |
@@ -65,7 +71,7 @@ Most mining mods add more caves to the overworld, where the good ores near spawn
 | `/dawnmine setup guide` | op 2 | Step-by-step setup with the next command to run |
 | `/dawnmine teleporter bind x y z` | op 2 | Make an overworld lodestone the way in |
 | `/dawnmine reset status`, `now` or `retry` | op 2 | Inspect or run the daily reset |
-| `/dawnmine config get` or `set` | op 2 | Read or change config with validation |
+| `/dawnmine config` with `get`, `set`, `reset`, `add` or `remove` | op 2 | Read or change any setting |
 | `/dawnmine recover check` or `repair` | op 2 | Diagnose and repair mine-owned state |
 
 ## Setup

@@ -229,6 +229,10 @@ public final class TeleporterManager {
                 if (!consumeCooldown(player)) {
                     return Result.ON_COOLDOWN;
                 }
+                if (!com.dwurdy.dawnmine.command.Permissions.mayEnter(player)) {
+                    player.sendSystemMessage(Component.literal("You are not allowed to enter the mine on this server."));
+                    return Result.DENIED;
+                }
                 MineManager.EnterOutcome outcome = manager.enter(player);
                 player.sendSystemMessage(Component.literal(outcome.detail()));
                 if (outcome.result() == MineManager.EnterResult.ENTERED) {

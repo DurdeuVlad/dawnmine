@@ -11,18 +11,35 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
-/** Vanilla six-row chest UI with server-side owner and station checks. */
+/** Vanilla chest UI with as many rows as the server allows, and with server-side owner and station checks. */
 final class DispatchMenu extends ChestMenu {
     private final UUID owner;
     private final DispatchData data;
     private final Predicate<ServerPlayer> authorizedAtStation;
 
+    /** With all rows. */
     DispatchMenu(int id, Inventory inventory, ServerPlayer player, DispatchData data,
                  Predicate<ServerPlayer> authorizedAtStation) {
-        super(MenuType.GENERIC_9x6, id, inventory, new DispatchContainer(data, player.getUUID()), 6);
+        this(id, inventory, player, data, authorizedAtStation, DispatchData.SLOT_COUNT / 9);
+    }
+
+    DispatchMenu(int id, Inventory inventory, ServerPlayer player, DispatchData data,
+                 Predicate<ServerPlayer> authorizedAtStation, int rows) {
+        super(menuType(rows), id, inventory, new DispatchContainer(data, player.getUUID(), rows * 9), rows);
         this.owner = player.getUUID();
         this.data = data;
         this.authorizedAtStation = authorizedAtStation;
+    }
+
+    private static MenuType<ChestMenu> menuType(int rows) {
+        return switch (rows) {
+            case 1 -> MenuType.GENERIC_9x1;
+            case 2 -> MenuType.GENERIC_9x2;
+            case 3 -> MenuType.GENERIC_9x3;
+            case 4 -> MenuType.GENERIC_9x4;
+            case 5 -> MenuType.GENERIC_9x5;
+            default -> MenuType.GENERIC_9x6;
+        };
     }
 
     @Override public boolean stillValid(Player player) {
@@ -44,7 +61,7 @@ final class DispatchMenu extends ChestMenu {
         if (moved.isEmpty() && index >= 0 && index < slots.size()
                 && !slots.get(index).getItem().isEmpty()
                 && player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.sendSystemMessage(Component.literal(index < DispatchData.SLOT_COUNT
+            serverPlayer.sendSystemMessage(Component.literal(index < getContainer().getContainerSize()
                     ? "Your inventory is full." : "Your Foreman's Dispatch is full."));
         }
         return moved;

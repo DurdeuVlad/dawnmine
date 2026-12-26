@@ -137,6 +137,15 @@ Revisit a decision only when pack evidence, a dedicated-server prototype, compat
 - Decision: A checkpoint becomes usable by every player once it has been generated in the active shared run. Each Dispatch locker remains private to its player.
 - Rationale: This matches a shared exploration world, lets players benefit from group progress, and avoids separate checkpoint-unlock state that would conflict with the shared map.
 
+### Every rule is a setting, with the old rule as its default (1.1.0)
+
+- Status: Accepted. Owner request of 2026-12-26: admins and pack makers customize as much as possible, in files and with commands.
+- Decision: Rules that were fixed in the code are settings in `dawnmine-server.toml` and `/dawnmine config`. An update changes nothing for a server that sets nothing. `ConfigKeysTest` fails when the file and the command know different keys.
+- Safe zones are not a setting. The hub and the checkpoint pads hold the way out and everyone's storage, so no rule reaches them, and lodestones work during a fight.
+- Shape and size belong to a run, not to the server: `MineRunData` saves them with the seed, `SeedLayouts` gives them to the chunk threads, and a reset reserves them together with the next seed. Otherwise a restart after a config change would generate chunks that do not fit the open mine.
+- `mobDrops` defaults to `normal`. The code meant mobs to drop ore since M12c, but the death event closed the mob's record before the drops were made, so no release ever did it (measured on 1.0.2). What servers play with counts, not what was meant.
+- Fixed on purpose: four layers, their rock, and the hub. Below 48 chunks the staircases do not fit around the hub; above 96 the planner's arrays end.
+
 ## Research references
 
 - NeoForge 1.21.1 getting started and Java 21 requirement: https://docs.neoforged.net/docs/1.21.1/gettingstarted/

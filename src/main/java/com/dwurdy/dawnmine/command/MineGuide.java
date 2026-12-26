@@ -1,6 +1,7 @@
 package com.dwurdy.dawnmine.command;
 
 import com.dwurdy.dawnmine.cave.CheckpointSites;
+import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.generation.OreCatalog;
 import com.dwurdy.dawnmine.progression.ProgressionGraph;
 import java.util.ArrayList;
@@ -66,7 +67,8 @@ final class MineGuide {
             lines.add(Component.literal("Worth making").withStyle(ChatFormatting.YELLOW));
             lines.addAll(worthMaking);
         }
-        lines.add(Component.literal("Everything you carry out is yours to keep. The mine is new every day."));
+        lines.add(Component.literal("Everything you carry out is yours to keep. The mine is new "
+                + DawnmineConfig.resetDays().rhythm() + "."));
         return lines;
     }
 

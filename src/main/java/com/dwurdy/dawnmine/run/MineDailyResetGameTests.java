@@ -462,16 +462,16 @@ public final class MineDailyResetGameTests {
         helper.assertTrue(joined(tooMany).contains("at most"),
                 "unbounded warning list accepted: " + joined(tooMany));
 
-        List<Integer> before = DawnmineConfig.resetWarningMinutesValue().get() == null
-                ? List.of() : List.copyOf(DawnmineConfig.resetWarningMinutesValue().get());
+        List<Integer> before = DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").get() == null
+                ? List.of() : List.copyOf(DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").get());
         try {
             RecordingSource ok = new RecordingSource();
             run(level, 2, "dawnmine config set resetWarningMinutes 10,2", ok);
             GameTestValues.assertValueEqual(helper, DawnmineConfig.resetWarningMinutes(), List.of(10, 2),
                     "valid warning list did not persist");
         } finally {
-            DawnmineConfig.resetWarningMinutesValue().set(before);
-            DawnmineConfig.resetWarningMinutesValue().save();
+            DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").set(before);
+            DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").save();
         }
         helper.succeed();
     }

@@ -105,7 +105,6 @@ public class MineManager {
         LOGGER.warn("[dawnmine] {}; starting a new run ({}).", detail, request);
         if (request == MineDailyReset.RequestResult.STARTED) {
             com.dwurdy.dawnmine.command.MineMessages.notifyAdmins(server,
-                    net.minecraft.commands.Commands.LEVEL_GAMEMASTERS,
                     "Dawnmine: " + detail + ". A new run is being prepared; nothing else is needed.");
         }
     }
@@ -226,10 +225,10 @@ public class MineManager {
 
         if (data.status() == RunStatus.READY) {
             String shellError = MineShellGeometry.configurationError(mineLevel(),
-                    DawnmineConfig.mineRegionRadiusChunks());
+                    data.radiusChunks());
             if (shellError.isEmpty()) {
                 shellError = MineShellGeometry.persistedBoundsError(data,
-                        DawnmineConfig.mineRegionRadiusChunks());
+                        data.radiusChunks());
             }
             if (!shellError.isEmpty()) {
                 data.markFailed("mine boundary validation failed: " + shellError);
@@ -290,11 +289,11 @@ public class MineManager {
             long worldSeed = server.getWorldData().worldGenOptions().seed();
             long seed = data.computeNextSeed(worldSeed);
             MineEncounterManager.cleanupRun(mine, data, data.runId());
-            data.beginNewRun(runId, sequence, seed, dayId);
+            data.beginNewRun(runId, sequence, seed, dayId, DawnmineConfig.layout(),
+                    DawnmineConfig.mineRegionRadiusChunks());
             steps.add(Step.ok("run record", "created run " + runId + " for day " + dayId + " (seed recorded)"));
 
-            int radius = DawnmineConfig.mineRegionRadiusChunks();
-            data.setBounds(-radius, -radius, radius - 1, radius - 1);
+            int radius = data.radiusChunks();
             BlockPos regionMin = new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16);
             BlockPos regionMax = new BlockPos(radius * 16 - 1, mine.getMinBuildHeight() + mine.getHeight() - 1, radius * 16 - 1);
             data.addOwnedVolume(new OwnedVolume("active_region", MINE_DIMENSION, regionMin, regionMax));
@@ -341,10 +340,11 @@ public class MineManager {
             // that already passed must not reset it straight away (on a fresh
             // world the scheduler had not consumed it yet).
             java.time.ZonedDateTime now = java.time.ZonedDateTime.now(DawnmineConfig.resetZoneId());
-            data.noteResetDueConsumed(ResetSchedule.key(ResetSchedule.lastOccurrence(now,
-                    DawnmineConfig.resetHour(), DawnmineConfig.resetMinute())));
+            java.time.ZonedDateTime past = ResetSchedule.lastOccurrence(now,
+                    DawnmineConfig.resetHour(), DawnmineConfig.resetMinute(), DawnmineConfig.resetDays());
+            if (past != null) data.noteResetDueConsumed(ResetSchedule.key(past));
             data.noteResetSchedule(ResetSchedule.signature(DawnmineConfig.resetHour(),
-                    DawnmineConfig.resetMinute(), now.getZone()));
+                    DawnmineConfig.resetMinute(), now.getZone(), DawnmineConfig.resetDays()));
             steps.add(Step.ok("initialized", "run " + data.runId()
                     + " is initialized; the full mine is now prepared before entry opens"));
         } catch (Exception e) {
@@ -379,7 +379,7 @@ public class MineManager {
     /** True once the current run's caves are planned; starts the planning when nobody did yet. */
     public boolean cavesPlannedOrStarted() {
         return com.dwurdy.dawnmine.generation.CaveTerrain.plannedOrStarted(data.seed(),
-                DawnmineConfig.mineRegionRadiusChunks());
+                data.radiusChunks());
     }
 
     /** Checks the arrival pad and puts it back when it is missing. Waits for the cave plan. */
@@ -405,22 +405,30 @@ public class MineManager {
     // Topology (M2a): deterministic plan, validated before any block work
     // ------------------------------------------------------------------
 
+    private static final int TOPOLOGY_DRAWS = 8;
+
     /** Plans the run topology from the recorded seed and bounds and validates it. The caves come from
      * the cave plan; the topology only identifies the run (profile, fingerprint, counts), so its old
      * room passages are not resolved here: that took seconds of the server thread for nothing. */
     private Step planTopology(ServerLevel mine) {
-        TopologyPlan plan;
-        try {
-            plan = MineTopology.plan(data, mine, 0);
-        } catch (TopologyException e) {
-            return Step.fail("topology", e.getMessage());
+        // About one seed in 700 has no plan: its main route walks into a corner. The next draw does.
+        TopologyPlan plan = null;
+        int draw = 0;
+        while (plan == null) {
+            try {
+                plan = MineTopology.plan(data, mine, draw);
+            } catch (TopologyException e) {
+                if (++draw == TOPOLOGY_DRAWS) {
+                    return Step.fail("topology", e.getMessage());
+                }
+            }
         }
         TopologyReport report = MineTopology.validate(plan);
         if (!report.ok()) {
             return Step.fail("topology", "planned topology failed validation: "
                     + report.describe() + "; fix the profile data or bounds, then retry");
         }
-        data.setTopology(plan.profileId(), plan.fingerprint(), plan.nodes().size(), plan.edges().size(), 0);
+        data.setTopology(plan.profileId(), plan.fingerprint(), plan.nodes().size(), plan.edges().size(), draw);
         return Step.ok("topology", "planned " + plan.summary()
                 + "; no blocks placed yet (the hub and caves generate next)");
     }
@@ -495,7 +503,7 @@ public class MineManager {
                         + " is not loaded; restart the server, then run '/dawnmine setup validate' again"));
 
         String shellError = MineShellGeometry.configurationError(mine,
-                DawnmineConfig.mineRegionRadiusChunks());
+                data.radiusChunks());
         checks.add(shellError.isEmpty()
                 ? Check.pass("boundary shell", "bounded flat generator matches the configured mine radius")
                 : Check.fail("boundary shell", shellError));
@@ -529,7 +537,8 @@ public class MineManager {
         }
 
         String today = LocalDate.now(DawnmineConfig.resetZoneId()).toString();
-        if (data.status() == RunStatus.READY && !data.dayId().equals(today)) {
+        if (data.status() == RunStatus.READY && !data.dayId().equals(today)
+                && DawnmineConfig.resetDays().equals(ResetDays.EVERY)) {
             checks.add(Check.warn("run day",
                     "active run is for " + data.dayId() + " but today is " + today
                             + "; the scheduled daily reset has not run yet today"));
@@ -539,7 +548,7 @@ public class MineManager {
 
     private void validateReadyRun(ServerLevel mine, List<Check> checks) {
         String shellError = MineShellGeometry.persistedBoundsError(data,
-                DawnmineConfig.mineRegionRadiusChunks());
+                data.radiusChunks());
         checks.add(shellError.isEmpty()
                 ? Check.pass("shell ownership", "saved active bounds match the enclosing bedrock shell")
                 : Check.fail("shell ownership", shellError));
@@ -655,19 +664,19 @@ public class MineManager {
             // run marked READY mid-finalize; entry stays locked until the
             // transaction records its occurrence.
             return new EnterOutcome(EnterResult.NOT_READY,
-                    "the mine is resetting for a new day; everyone is told when it reopens");
+                    "the mine is resetting for a new run; everyone is told when it reopens");
         }
         if (!data.status().entryAllowed()) {
             return new EnterOutcome(EnterResult.NOT_READY,
                     switch (data.status()) {
                         case FAILED -> "the mine is being repaired by staff; please try again later";
-                        case RESETTING -> "the mine is resetting for a new day; everyone is told when it reopens";
+                        case RESETTING -> "the mine is resetting for a new run; everyone is told when it reopens";
                         default -> "the mine is not open yet; staff can open it with '/dawnmine setup initialize'";
                     });
         }
         if (!preparationComplete()) {
             return new EnterOutcome(EnterResult.NOT_READY,
-                    "the mine is still being prepared for today's run ("
+                    "the mine is still being prepared for the next run ("
                             + preparationPercent() + "% done) - it opens when preparation finishes");
         }
         ServerLevel mine = mineLevel();
@@ -696,7 +705,7 @@ public class MineManager {
     }
 
     /** Shown to every player who arrives in the hub, by command or teleporter. */
-    public static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
+    public static final String WELCOME = "Welcome to the Dawnmine! This run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
             + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
             + "Follow the lamps from the Mine Gate: every trail ends at a staircase down. "
@@ -716,10 +725,14 @@ public class MineManager {
                     "The mine is closed right now. '/dawnmine status' says more.",
                     null, false);
         }
+        if (!DawnmineConfig.checkpointTravel()) {
+            return new CheckpointOutcome(CheckpointResult.INVALID_STATE,
+                    "Travel to checkpoints by command is switched off on this server.", null, false);
+        }
         MineRunData.CheckpointStation station = data.checkpointStation(stationId);
         if (station == null) {
             return new CheckpointOutcome(CheckpointResult.NOT_FOUND,
-                    "Nobody has found that checkpoint today. '/dawnmine checkpoints' lists the ones you can travel to.", null, false);
+                    "Nobody has found that checkpoint in this run. '/dawnmine checkpoints' lists the ones you can travel to.", null, false);
         }
         ServerLevel mine = mineLevel();
         if (mine == null) {
@@ -776,7 +789,7 @@ public class MineManager {
      * deepest layer. Empty while the caves are still being planned. */
     public String wayDown(BlockPos from) {
         if (data.legacyTerrainRun() || data.seed() == 0) return "";
-        CaveStack stack = CaveTerrain.stackIfReady(data.seed(), shellRadiusChunks());
+        CaveStack stack = CaveTerrain.stackIfReady(data.seed(), data.radiusChunks());
         if (stack == null) return "";
         int layer = stack.layerAt(from.getX(), from.getY(), from.getZ());
         CaveStack.Waypoint top = stack.nearestWayDown(layer, from.getX(), from.getZ());
@@ -795,10 +808,15 @@ public class MineManager {
     public void tickCheckpointDiscovery(MinecraftServer server) {
         if (server.getTickCount() % 20 != 0) return;
         ServerLevel mine = server.getLevel(MINE_DIMENSION);
-        if (mine == null || mine.players().isEmpty() || data.status() != RunStatus.READY
+        boolean all = DawnmineConfig.allCheckpointsOpen();
+        if (mine == null || mine.players().isEmpty() && !all || data.status() != RunStatus.READY
                 || data.resetInProgress() || data.seed() == 0) return;
         CheckpointSites sites = plannedCheckpoints();
         if (sites == null) return;
+        if (all) {
+            sites.sites().forEach(this::openCheckpoint);
+            return;
+        }
         for (ServerPlayer player : List.copyOf(mine.players())) {
             if (player.isSpectator()) continue;
             BlockPos at = player.blockPosition();
@@ -810,25 +828,18 @@ public class MineManager {
     }
 
     /** The run's planned checkpoint stations, or null while the caves are still being planned or
-     * when the run's terrain predates checkpoint pads. Uses the generator's own shell size, so a
-     * radius edited in the config mid-run never moves the stations away from their pads. */
+     * when the run's terrain predates checkpoint pads. A size or layout edited
+     * mid-run never moves the stations away from their pads: a run keeps its own. */
     public CheckpointSites plannedCheckpoints() {
         if (data.legacyTerrainRun() || data.seed() == 0) return null;
-        return CaveTerrain.checkpointsIfReady(data.seed(), shellRadiusChunks());
-    }
-
-    private int shellRadiusChunks() {
-        ServerLevel mine = mineLevel();
-        return mine != null && mine.getChunkSource().getGenerator()
-                instanceof com.dwurdy.dawnmine.generation.RunSeedNoiseLevelSource noise
-                ? noise.shellRadiusChunks() : DawnmineConfig.mineRegionRadiusChunks();
+        return CaveTerrain.checkpointsIfReady(data.seed(), data.radiusChunks());
     }
 
     /** Station ids whose registration failed this run, so the failure is logged once, not every second. */
     private final java.util.Set<String> failedCheckpoints = new java.util.HashSet<>();
 
     /** Opens one planned station for the whole run. True only the first time, when it was registered. */
-    public synchronized boolean discoverCheckpoint(ServerPlayer finder, CheckpointSites.Site site) {
+    private synchronized boolean openCheckpoint(CheckpointSites.Site site) {
         if (data.checkpointStation(site.id()) != null || data.status() != RunStatus.READY
                 || data.resetInProgress()) {
             return false;
@@ -846,11 +857,19 @@ public class MineManager {
             LOGGER.warn("[dawnmine] Checkpoint {} at {} could not be registered", site.id(), arrival);
             return false;
         }
+        return true;
+    }
+
+    /** Opens the station a player reached and tells everyone in the mine. True only the first time. */
+    public synchronized boolean discoverCheckpoint(ServerPlayer finder, CheckpointSites.Site site) {
+        if (!openCheckpoint(site)) return false;
         LOGGER.info("[dawnmine] {} found checkpoint {} ({}) at {}", finder.getGameProfile().getName(),
-                site.id(), site.label(), arrival);
+                site.id(), site.label(), new BlockPos(site.x(), site.y(), site.z()));
+        boolean travel = DawnmineConfig.checkpointTravel();
         finder.sendSystemMessage(Component.literal("Checkpoint found: " + site.label()
-                + ". The barrel is your private Dispatch, the lodestone takes you to the surface, and "
-                + "everyone can now travel here with '/dawnmine checkpoints'. There are no lamps on this layer: "
+                + ". The barrel is your private Dispatch, the lodestone takes you to the surface"
+                + (travel ? ", and everyone can now travel here with '/dawnmine checkpoints'" : "")
+                + ". There are no lamps on this layer: "
                 + "light your way with torches. "
                 + wayDown(finder.blockPosition())));
         ServerLevel mine = mineLevel();
@@ -858,7 +877,8 @@ public class MineManager {
             for (ServerPlayer other : mine.players()) {
                 if (other != finder) {
                     other.sendSystemMessage(Component.literal(finder.getGameProfile().getName()
-                            + " found a checkpoint: " + site.label() + ". Travel there with '/dawnmine checkpoints'."));
+                            + " found a checkpoint: " + site.label()
+                            + (travel ? ". Travel there with '/dawnmine checkpoints'." : ".")));
                 }
             }
         }
@@ -964,7 +984,7 @@ public class MineManager {
         LeaveResult result = leave(player);
         if (result == LeaveResult.LEFT) {
             player.sendSystemMessage(Component.literal(
-                    "The Dawnmine reset for a new day while you were away - you were moved to the surface "
+                    "The Dawnmine reset for a new run while you were away - you were moved to the surface "
                             + "with everything you carried."));
             LOGGER.info("[dawnmine] Evacuated returning player {} from the mine "
                             + "(resetting={} status={}).",
@@ -1087,7 +1107,9 @@ public class MineManager {
     }
 
     public String effectiveResetDescription() {
-        return String.format("%02d:%02d %s", DawnmineConfig.resetHour(),
-                DawnmineConfig.resetMinute(), DawnmineConfig.resetZoneId());
+        ResetDays days = DawnmineConfig.resetDays();
+        if (days.isNever()) return "never by itself";
+        return (days.equals(ResetDays.EVERY) ? "" : days.rhythm() + " ") + String.format("%02d:%02d %s",
+                DawnmineConfig.resetHour(), DawnmineConfig.resetMinute(), DawnmineConfig.resetZoneId());
     }
 }
