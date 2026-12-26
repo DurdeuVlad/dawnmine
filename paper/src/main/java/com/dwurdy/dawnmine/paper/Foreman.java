@@ -33,7 +33,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.loot.LootContext;
@@ -299,6 +301,21 @@ final class Foreman implements Listener {
         watching.forEach(player -> player.hideBossBar(bar));
         watching.clear();
         slamCenter = null;
+    }
+
+    /** Piglins hunt wither skeletons, but this fight is for the players. */
+    @EventHandler(ignoreCancelled = true)
+    public void onTarget(EntityTargetLivingEntityEvent event) {
+        if (boss != null && boss.equals(event.getTarget())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onHurt(EntityDamageEvent event) {
+        if (event.getEntity().equals(boss) && event.getDamageSource().getCausingEntity() instanceof Mob) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

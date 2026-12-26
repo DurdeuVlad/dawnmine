@@ -260,7 +260,7 @@ final class Mineshafts {
                 }
             }
         }
-        if ((stopped || ends.size() == before) && random.nextInt(3) > 0) {
+        if ((stopped || ends.size() == before) && random.nextInt(5) < 2) {
             shaft.set(x, y, z, CHEST + from.way());
             shaft.chests.add(new Chest(shaft.layer, x, y, z));
         }
@@ -291,7 +291,7 @@ final class Mineshafts {
                 }
                 for (int layer = 0; layer < stack.layers(); layer++) {
                     CaveSheet cave = stack.sheet(layer);
-                    if (!cave.isOpen(cx, cz) || cave.floorAt(cx, cz) > floor + 3 || cave.ceilingAt(cx, cz) < floor - 1) {
+                    if (!meets(cave, cx, cz, floor)) {
                         continue;
                     }
                     if (cave != sheet || Math.abs(cave.floorAt(cx, cz) + 1 - floor) > 1) {
@@ -304,6 +304,11 @@ final class Mineshafts {
         return open >= BAY ? 1 : 0;
     }
 
+    /** Whether the cave is open at a tunnel's height here; tunnels may pass above and below caves. */
+    private static boolean meets(CaveSheet cave, int x, int z, int floor) {
+        return cave.isOpen(x, z) && cave.floorAt(x, z) <= floor + 3 && cave.ceilingAt(x, z) >= floor - 1;
+    }
+
     private void bay(Shaft shaft, CaveSheet sheet, int x, int y, int z, int[] step, int way, int slope, boolean rails,
                      Random random) {
         boolean lantern = random.nextInt(4) == 0;
@@ -312,7 +317,7 @@ final class Mineshafts {
             for (int side = -1; side <= 1; side++) {
                 int cx = x + step[0] * i + step[1] * side;
                 int cz = z + step[1] * i + step[0] * side;
-                boolean cave = sheet.isOpen(cx, cz);
+                boolean cave = meets(sheet, cx, cz, floor);
                 shaft.floor.add(CaveStack.key(cx, cz));
                 boolean web = random.nextInt(24) == 0;
                 boolean rail = random.nextInt(10) < 7;
@@ -330,7 +335,8 @@ final class Mineshafts {
                     shaft.set(cx, floor + 2, cz, PLANKS);
                     if (side != 0) {
                         // Joined to the wall, as the game does it.
-                        int fence = FENCE + (step[0] != 0 ? side > 0 ? 2 : 3 : side > 0 ? 0 : 1);
+                        int out = side * (step[0] + step[1]);
+                        int fence = FENCE + (step[0] != 0 ? 2 : 0) + (out > 0 ? 0 : 1);
                         shaft.set(cx, floor, cz, fence);
                         shaft.set(cx, floor + 1, cz, fence);
                     }
