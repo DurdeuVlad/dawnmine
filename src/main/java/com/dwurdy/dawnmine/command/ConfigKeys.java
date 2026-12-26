@@ -1,6 +1,7 @@
 package com.dwurdy.dawnmine.command;
 
 import com.dwurdy.dawnmine.cave.MineLayout;
+import com.dwurdy.dawnmine.config.ConfigFile;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.protection.BlockList;
 import com.dwurdy.dawnmine.protection.PvpRule;
@@ -22,9 +23,6 @@ import net.minecraftforge.common.ForgeConfigSpec;
  */
 public final class ConfigKeys {
     private ConfigKeys() {}
-
-    /** Writes the changed settings to the file. Unit tests, which have no file, replace it. */
-    static Runnable save = DawnmineConfig.SPEC::save;
 
     /** When a config change takes effect. */
     public enum Timing {
@@ -98,8 +96,7 @@ public final class ConfigKeys {
         public void reset() { store(backing.getDefault()); }
 
         private void store(Object value) {
-            backing.set(value);
-            save.run();
+            ConfigFile.set(backing, value);
         }
 
         private static String show(Object value) {

@@ -19,7 +19,6 @@ class ConfigKeysTest {
         CommentedConfig config = CommentedConfig.inMemory();
         DawnmineConfig.SPEC.correct(config);
         DawnmineConfig.SPEC.acceptConfig(config);
-        ConfigKeys.save = () -> { };
     }
 
     private static ConfigKeys.Key key(String name) {

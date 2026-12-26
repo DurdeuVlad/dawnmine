@@ -57,6 +57,8 @@ public class Dawnmine {
     public Dawnmine() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, DawnmineConfig.SPEC);
+        modEventBus.addListener(com.dwurdy.dawnmine.config.ConfigFile::onLoad);
+        modEventBus.addListener(com.dwurdy.dawnmine.config.ConfigFile::onUnload);
         DawnmineWorldgen.register(modEventBus);
         MineProtectionEvents.register();
         MineEncounterManager.register();

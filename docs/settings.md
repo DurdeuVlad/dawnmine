@@ -3,7 +3,7 @@
 For server owners and modpack makers. Every rule below can be changed in the config file or in game, and the defaults are the mine as it always was.
 
 - **In game** (operators, or the permission `dawnmine.admin`): `/dawnmine config` lists everything and marks what you changed. `/dawnmine config get <key>` explains one setting. `set <key> <value>` changes it, `reset <key>` puts the default back, and `add` or `remove <key> <entry>` changes one entry of a list. Changes are saved to the file at once.
-- **The file**: on 1.21.1 it is `config/dawnmine-server.toml`; a copy in the world's `serverconfig/` folder wins for that world. On 1.20.1 it is `serverconfig/dawnmine-server.toml` in the world folder, and modpacks ship `defaultconfigs/dawnmine-server.toml`.
+- **The file**: on 1.21.1 it is `config/dawnmine-server.toml`; a copy in the world's `serverconfig/` folder wins for that world. On 1.20.1 it is `serverconfig/dawnmine-server.toml` in the world folder, and modpacks ship `defaultconfigs/dawnmine-server.toml`. On 1.20.1, stop the server before you edit the file by hand: Forge can put everything back to the defaults when it reads a file that is still being written. Changes by command are safe.
 - **Permissions**: with a permissions mod such as LuckPerms you can grant or take away `dawnmine.admin` (staff commands), `dawnmine.enter` (entering the mine) and `dawnmine.checkpoint` (travel to checkpoints by command). Without one, operators are staff and everyone may enter and travel.
 
 The hub and the checkpoints are safe zones whatever you set: no fights and no building there.
