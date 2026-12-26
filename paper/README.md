@@ -1,7 +1,7 @@
 # Dawnmine for Paper
 
 The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
-Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed. **Not released yet.**
+Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed.
 
 ## Set it up
 
