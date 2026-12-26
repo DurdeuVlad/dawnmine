@@ -94,7 +94,7 @@ public final class CensusService {
         if (mine == null) {
             return "The mine dimension is not loaded; census not started.";
         }
-        current = new Job(server, mine, source, DawnmineConfig.mineRegionRadiusChunks());
+        current = new Job(server, mine, source, manager.data().radiusChunks());
         return null;
     }
 
@@ -330,7 +330,7 @@ public final class CensusService {
             source.sendSuccess(() -> Component.literal("Census scan done; analysing..."), false);
             MineRunData runData = MineManager.get(server).data();
             long seed = runData.seed();
-            int shell = DawnmineConfig.mineRegionRadiusChunks();
+            int shell = runData.radiusChunks();
             CompletableFuture.supplyAsync(() -> {
                         List<CensusAnalyzer.Waypoint> waypoints = new ArrayList<>();
                         var stackPlan = com.dwurdy.dawnmine.generation.CaveTerrain.stack(seed, shell);

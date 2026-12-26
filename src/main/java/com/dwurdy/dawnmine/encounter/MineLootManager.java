@@ -66,7 +66,7 @@ public final class MineLootManager {
         if (mine == null || mine.players().isEmpty()) return;
         MineRunData data = MineManager.get(server).data();
         if (data == null || data.status() != RunStatus.READY || data.seed() == 0) return;
-        int shell = com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks();
+        int shell = data.radiusChunks();
         LootSites sites = CaveTerrain.lootSitesIfReady(data.seed(), shell);
         if (sites == null) return;
         for (ServerPlayer player : mine.players()) {

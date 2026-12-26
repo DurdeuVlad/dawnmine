@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.generation;
 
+import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineRunData;
 import com.mojang.serialization.Codec;
@@ -40,24 +41,30 @@ public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
                             .forGetter(RunSeedNoiseLevelSource::getBiomeSource),
                     NoiseGeneratorSettings.CODEC.fieldOf("settings")
                             .forGetter(RunSeedNoiseLevelSource::generatorSettings),
-                    Codec.intRange(64, 96).fieldOf("shell_radius_chunks")
-                            .forGetter(RunSeedNoiseLevelSource::shellRadiusChunks))
+                    Codec.intRange(DawnmineConfig.REGION_RADIUS_MIN, DawnmineConfig.REGION_RADIUS_MAX).fieldOf("shell_radius_chunks")
+                            .forGetter(source -> source.configuredRadiusChunks))
             .apply(instance, RunSeedNoiseLevelSource::new));
 
-    private final int shellRadiusChunks;
+    /** The size in the dimension file; only used until there is a run, which has its own. */
+    private final int configuredRadiusChunks;
     private final ConcurrentHashMap<Long, RandomState> states = new ConcurrentHashMap<>();
 
     public RunSeedNoiseLevelSource(BiomeSource biomeSource,
                                    Holder<NoiseGeneratorSettings> settings, int shellRadiusChunks) {
         super(biomeSource, settings);
-        if (shellRadiusChunks < 64 || shellRadiusChunks > 96) {
-            throw new IllegalArgumentException("shell radius must be within 64..96 chunks");
+        if (shellRadiusChunks < DawnmineConfig.REGION_RADIUS_MIN || shellRadiusChunks > DawnmineConfig.REGION_RADIUS_MAX) {
+            throw new IllegalArgumentException("shell radius must be within " + DawnmineConfig.REGION_RADIUS_MIN
+                    + ".." + DawnmineConfig.REGION_RADIUS_MAX + " chunks");
         }
-        this.shellRadiusChunks = shellRadiusChunks;
+        this.configuredRadiusChunks = shellRadiusChunks;
     }
 
+    /** Half the width of the mine that is being generated: that of the run whose seed is in use. */
     public int shellRadiusChunks() {
-        return shellRadiusChunks;
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        MineRunData data = server == null ? null : MineManager.get(server).data();
+        int radius = data == null ? 0 : data.generatedRadiusChunks();
+        return radius > 0 ? radius : configuredRadiusChunks;
     }
 
     @Override
@@ -112,6 +119,7 @@ public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
             RandomState fallback) {
         net.minecraft.world.level.NoiseColumn solid = getBaseColumn(x, z, level, runState(fallback));
         long seed = caveSeed();
+        int shellRadiusChunks = shellRadiusChunks();
         if (seed == NO_SEED || !MineShellGeometry.inside(x >> 4, z >> 4, shellRadiusChunks)) {
             return solid;
         }
@@ -131,6 +139,7 @@ public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
     private void carveCaves(ChunkAccess chunk) {
         long seed = caveSeed();
         ChunkPos pos = chunk.getPos();
+        int shellRadiusChunks = shellRadiusChunks();
         if (seed == NO_SEED || !MineShellGeometry.inside(pos.x, pos.z, shellRadiusChunks)) {
             return;
         }
@@ -158,6 +167,7 @@ public final class RunSeedNoiseLevelSource extends NoiseBasedChunkGenerator {
      * lid at the world's top layer. */
     private void applyShell(ChunkAccess chunk) {
         ChunkPos pos = chunk.getPos();
+        int shellRadiusChunks = shellRadiusChunks();
         if (!MineShellGeometry.inside(pos.x, pos.z, shellRadiusChunks)) {
             return;
         }

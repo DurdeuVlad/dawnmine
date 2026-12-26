@@ -61,6 +61,7 @@ public class Dawnmine {
         MineProtectionEvents.register();
         MineEncounterManager.register();
         com.dwurdy.dawnmine.teleporter.TeleporterManager.register();
+        com.dwurdy.dawnmine.command.Permissions.register();
         modEventBus.addListener(this::onRegisterGameTests);
         MinecraftForge.EVENT_BUS.addListener(com.dwurdy.dawnmine.encounter.MineLootManager::onLootTableLoad);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
@@ -213,7 +214,8 @@ public class Dawnmine {
             }
         } else if (status == com.dwurdy.dawnmine.run.RunStatus.READY && !manager.data().resetInProgress()
                 && manager.preparationComplete()) {
-            tellOnce(player, HINT_TAG, "This world has a Dawnmine: one mine shared by everyone, new every day. "
+            tellOnce(player, HINT_TAG, "This world has a Dawnmine: one mine shared by everyone, new "
+                    + DawnmineConfig.resetDays().rhythm() + ". "
                     + "'/dawnmine enter' takes you there, '/dawnmine help' explains it.");
         }
     }

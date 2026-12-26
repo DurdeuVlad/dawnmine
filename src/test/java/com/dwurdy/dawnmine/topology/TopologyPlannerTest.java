@@ -49,6 +49,24 @@ class TopologyPlannerTest {
     }
 
     @Test
+    void everyAllowedMineSizeHasAPlan() {
+        for (int radius : new int[] {48, 56, 64, 80, 96}) {
+            for (long seed = 1; seed <= 200; seed++) {
+                TopologyPlan plan = null;
+                for (int draw = 0; plan == null; draw++) { // as MineManager.planTopology does
+                    assertTrue(draw < 8, "size " + radius + " seed " + seed + " has no plan");
+                    try {
+                        plan = plan(MineTopology.drawSeed(seed * 7919, draw), radius);
+                    } catch (TopologyException noRoute) {
+                        // the next draw
+                    }
+                }
+                assertTrue(TopologyValidator.validate(plan, profile()).ok(), "size " + radius + " seed " + seed);
+            }
+        }
+    }
+
+    @Test
     void nodeFeaturesCannotMutateAfterCanonicalFingerprintIsCached() {
         EnumSet<NodeFeature> callerFeatures = EnumSet.of(
                 NodeFeature.CHECKPOINT, NodeFeature.DEAD_END);

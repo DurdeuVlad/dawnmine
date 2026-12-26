@@ -237,6 +237,7 @@ public final class MobLevelGameTests {
         MineManager manager = MineManager.get(testLevel.getServer());
         MineRunData data = manager.data();
         var original = data.snapshot();
+        DawnmineConfig.<String>value("mobDrops").set("ore");
         int radius = DawnmineConfig.mineRegionRadiusChunks();
         OwnedVolume owned = new OwnedVolume("m12c_gametest_region", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -276,6 +277,7 @@ public final class MobLevelGameTests {
                         "mine mob dropped a non-ore/vanilla item: " + itemId);
             }
         } finally {
+            DawnmineConfig.<String>value("mobDrops").set("normal");
             MineEncounterManager.cleanupRun(mine, data, data.runId());
             data.restoreSnapshot(original);
         }

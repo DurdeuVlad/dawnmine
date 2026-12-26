@@ -52,6 +52,33 @@ class ResetScheduleTest {
     }
 
     @Test
+    void chosenWeekdaysAreTheOnlyOccurrences() {
+        // 2026-03-10 is a Tuesday.
+        ResetDays days = ResetDays.parse("sat, monday").orElseThrow();
+        assertEquals("monday,saturday", days.toString());
+        assertEquals("every Monday and Saturday", days.rhythm());
+        assertEquals(LocalDateTime.of(2026, 3, 9, 6, 0),
+                ResetSchedule.lastOccurrence(at("2026-03-10T09:00"), 6, 0, days).toLocalDateTime());
+        assertEquals(LocalDateTime.of(2026, 3, 14, 6, 0),
+                ResetSchedule.nextOccurrence(at("2026-03-10T09:00"), 6, 0, days).toLocalDateTime());
+        assertEquals(LocalDateTime.of(2026, 3, 7, 6, 0),
+                ResetSchedule.lastOccurrence(at("2026-03-09T05:00"), 6, 0, days).toLocalDateTime());
+        assertEquals("monday,saturday 06:00@UTC", ResetSchedule.signature(6, 0, UTC, days));
+    }
+
+    @Test
+    void everyDayIsTheOldScheduleAndNeverHasNoOccurrence() {
+        ZonedDateTime now = at("2026-03-10T09:00");
+        assertEquals(ResetSchedule.nextOccurrence(now, 6, 0), ResetSchedule.nextOccurrence(now, 6, 0, ResetDays.EVERY));
+        assertEquals(ResetSchedule.lastOccurrence(now, 6, 0), ResetSchedule.lastOccurrence(now, 6, 0, ResetDays.EVERY));
+        assertEquals(ResetSchedule.signature(6, 0, UTC), ResetSchedule.signature(6, 0, UTC, ResetDays.EVERY));
+        assertEquals(null, ResetSchedule.nextOccurrence(now, 6, 0, ResetDays.NEVER));
+        assertEquals(ResetDays.NEVER, ResetDays.parse("Never").orElseThrow());
+        assertTrue(ResetDays.parse("").isEmpty());
+        assertTrue(ResetDays.parse("monday,,friday").isEmpty());
+    }
+
+    @Test
     void occurrenceKeysAreStableAndDistinctPerScheduledInstant() {
         ZonedDateTime morning = ResetSchedule.lastOccurrence(at("2026-03-10T09:00"), 6, 0);
         ZonedDateTime nextDay = ResetSchedule.nextOccurrence(at("2026-03-10T09:00"), 6, 0);

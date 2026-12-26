@@ -37,6 +37,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -76,13 +77,12 @@ public final class ForemanBoss {
     static final int FIGHT_RADIUS = 48;
     /** He is put back in his cavern beyond this; also keeps him off checkpoint pads. */
     static final int LEASH = 32;
-    static final double SOLO_HEALTH = 300;
-    static final double HEALTH_PER_EXTRA_PLAYER = 150;
-    static final double MAX_HEALTH = 1000;
     static final int SLAM_RADIUS = 5;
     static final int SLAM_WINDUP_TICKS = 30;
     static final float SLAM_DAMAGE = 10;
     private static final int IDLE_LIMIT_TICKS = 600;
+
+    private static final UUID DAMAGE_SETTING = UUID.fromString("6f0f7a4e-3b0a-4f0e-9c52-1d9a0c1b7d11");
 
     private static final Set<UUID> FIGHTERS = new HashSet<>();
     private static final ServerBossEvent BAR = new ServerBossEvent(Component.literal("The Foreman"),
@@ -101,8 +101,13 @@ public final class ForemanBoss {
     }
 
     /** Health for a fight with this many players. */
-    static double healthFor(int fighters) {
-        return Math.min(MAX_HEALTH, SOLO_HEALTH + HEALTH_PER_EXTRA_PLAYER * Math.max(0, fighters - 1));
+    static double healthFor(int fighters, int alone, int perExtraPlayer, int most) {
+        return Math.min(most, alone + (double) perExtraPlayer * Math.max(0, fighters - 1));
+    }
+
+    private static double healthFor(int fighters) {
+        return healthFor(fighters, DawnmineConfig.foremanHealth(), DawnmineConfig.foremanHealthPerPlayer(),
+                DawnmineConfig.foremanMaxHealth());
     }
 
     /** How many times the night shift should have come at this share of health. */
@@ -125,7 +130,7 @@ public final class ForemanBoss {
         ForemanLair lair = lair(server);
         if (lair == null) return "";
         return MineManager.get(server).data().hasClaimedEncounterSite(CLAIM)
-                ? "The Foreman has been beaten today. He is back with the next run."
+                ? "The Foreman has been beaten in this run. He is back with the next run."
                 : "The Foreman waits in the Nether Layer near x " + lair.x() + ", z " + lair.z()
                         + ". Bring friends.";
     }
@@ -181,10 +186,15 @@ public final class ForemanBoss {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             boss.setDropChance(slot, 0);
         }
-        set(boss, Attributes.MAX_HEALTH, SOLO_HEALTH);
+        set(boss, Attributes.MAX_HEALTH, healthFor(1));
         set(boss, Attributes.KNOCKBACK_RESISTANCE, 0.9);
         set(boss, Attributes.FOLLOW_RANGE, FIGHT_RADIUS);
         set(boss, Attributes.MOVEMENT_SPEED, 0.29);
+        AttributeInstance damage = boss.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (damage != null && DawnmineConfig.foremanDamagePercent() != 100) {
+            damage.addPermanentModifier(new AttributeModifier(DAMAGE_SETTING, "dawnmine foreman damage",
+                    DawnmineConfig.foremanDamagePercent() / 100.0 - 1, AttributeModifier.Operation.MULTIPLY_TOTAL));
+        }
         boss.setHealth(boss.getMaxHealth());
         if (!mine.addFreshEntity(boss)) return;
         bossId = boss.getUUID();
@@ -285,7 +295,8 @@ public final class ForemanBoss {
                 SoundSource.HOSTILE, 1.2F, 0.8F);
         for (ServerPlayer player : fightersNear(mine, slamCenter, SLAM_RADIUS)) {
             if (Math.abs(player.getY() - slamCenter.y) <= 2.5
-                    && player.hurt(mine.damageSources().mobAttack(boss), SLAM_DAMAGE)) {
+                    && player.hurt(mine.damageSources().mobAttack(boss),
+                            SLAM_DAMAGE * DawnmineConfig.foremanDamagePercent() / 100)) {
                 player.setDeltaMovement(player.getDeltaMovement().add(0, 0.7, 0));
                 player.hurtMarked = true;
             }
@@ -295,7 +306,8 @@ public final class ForemanBoss {
     }
 
     private static void callNightShift(ServerLevel mine, Mob boss) {
-        int crew = Math.min(6, 1 + FIGHTERS.size());
+        if (DawnmineConfig.foremanCrew() == 0) return;
+        int crew = Math.min(DawnmineConfig.foremanCrew(), 1 + FIGHTERS.size());
         int came = 0;
         for (int attempt = 0; attempt < crew * 8 && came < crew; attempt++) {
             BlockPos pos = boss.blockPosition().offset(boss.getRandom().nextInt(13) - 6, 0, boss.getRandom().nextInt(13) - 6);
