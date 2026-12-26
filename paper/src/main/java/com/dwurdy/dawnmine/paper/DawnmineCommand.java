@@ -16,22 +16,24 @@ import org.bukkit.entity.Player;
 /** {@code /dawnmine}, with the same words as in the mod. */
 @SuppressWarnings("UnstableApiUsage")
 final class DawnmineCommand implements BasicCommand {
-    private static final List<String> FOR_PLAYERS = List.of("help", "status", "enter", "leave", "checkpoints",
-            "checkpoint");
-    private static final List<String> FOR_STAFF = List.of("setup", "teleporter", "config", "reset", "verify");
+    private static final List<String> FOR_PLAYERS = List.of("help", "status", "enter", "leave", "progression",
+            "checkpoints", "checkpoint", "dispatch");
+    private static final List<String> FOR_STAFF = List.of("setup", "teleporter", "config", "reset", "encounters", "verify");
 
     private final DawnminePlugin plugin;
     private final MineRun run;
     private final Travel travel;
     private final DailyReset schedule;
     private final Settings settings;
+    private final TuningCommand tuning;
 
-    DawnmineCommand(DawnminePlugin plugin, MineRun run, Travel travel, DailyReset schedule, Settings settings) {
+    DawnmineCommand(DawnminePlugin plugin, MineRun run, Travel travel, DailyReset schedule) {
         this.plugin = plugin;
         this.run = run;
         this.travel = travel;
         this.schedule = schedule;
-        this.settings = settings;
+        settings = plugin.settings();
+        tuning = new TuningCommand(plugin.tuning(), plugin.encounters());
     }
 
     @Override
@@ -56,11 +58,13 @@ final class DawnmineCommand implements BasicCommand {
         switch (verb) {
             case "help" -> help(sender);
             case "status" -> status(sender);
-            case "enter", "leave", "exit", "checkpoint" -> {
+            case "enter", "leave", "exit", "checkpoint", "dispatch" -> {
                 if (player == null) {
                     sender.sendPlainMessage("Only a player in the game can do that.");
                 } else if (verb.equals("enter")) {
                     travel.enter(player);
+                } else if (verb.equals("dispatch")) {
+                    plugin.dispatch().open(player);
                 } else if (!verb.equals("checkpoint")) {
                     leave(player);
                 } else if (args.length < 2) {
@@ -70,10 +74,12 @@ final class DawnmineCommand implements BasicCommand {
                 }
             }
             case "checkpoints" -> checkpoints(sender, player);
+            case "progression" -> Guide.lines().forEach(sender::sendMessage);
             case "setup" -> setup(sender, word(args, 1));
             case "teleporter" -> teleporter(sender, player, args);
             case "config" -> config(sender, args);
             case "reset" -> reset(sender, word(args, 1));
+            case "encounters" -> encounters(sender, player, args);
             case "verify" -> {
                 if (run.busy() || !run.open()) {
                     sender.sendPlainMessage("Not now. " + run.describe());
@@ -92,18 +98,23 @@ final class DawnmineCommand implements BasicCommand {
 
     private void help(CommandSender sender) {
         tell(sender, "=== Dawnmine ===", "A shared daily mine for everyone on the server.",
-                "  /dawnmine status - is the mine open?",
+                "  /dawnmine status - is the mine open, and where is the Foreman?",
                 "  /dawnmine enter - go into today's mine",
                 travel.lodestone() == null ? null : "    or right-click the entry lodestone on the surface",
                 "  /dawnmine leave - back to the surface with everything you carry",
+                "  /dawnmine progression - which layer holds what, and the pickaxe it takes",
                 "  /dawnmine checkpoints - the nearest way down, and the checkpoints found today",
-                "  /dawnmine checkpoint <id> - travel to one of them");
+                "  /dawnmine checkpoint <id> - travel to one of them",
+                "  /dawnmine dispatch - open your private storage, the Foreman's Dispatch, in the hub or at a checkpoint");
         if (sender.hasPermission(DawnminePlugin.ADMIN)) {
             tell(sender, "Staff (permission " + DawnminePlugin.ADMIN + "):",
                     "  /dawnmine setup initialize - create the mine",
                     "  /dawnmine teleporter bind [x y z] - link a lodestone in the overworld as the way in",
                     "  /dawnmine teleporter unbind - remove that link",
                     "  /dawnmine config - every setting; then get, set, add, remove, reset or reload",
+                    "  /dawnmine config ore|density|mobs|difficulty|loot - change what the layers hold",
+                    "  /dawnmine config overrides - all of those changes",
+                    "  /dawnmine encounters - monsters; 'encounters wake' wakes those around you",
                     "  /dawnmine reset status - when the next reset is",
                     "  /dawnmine reset now - make a new mine now",
                     "  /dawnmine verify - count the blocks that differ from the plan");
@@ -114,6 +125,10 @@ final class DawnmineCommand implements BasicCommand {
         String closed = travel.closed();
         sender.sendPlainMessage(closed != null ? closed : "The Dawnmine is open! Use '/dawnmine enter'"
                 + (travel.lodestone() == null ? "." : " or right-click the lodestone on the surface."));
+        String foreman = plugin.foreman().whereabouts();
+        if (!foreman.isEmpty()) {
+            sender.sendPlainMessage(foreman);
+        }
         if (sender.hasPermission(DawnminePlugin.ADMIN)) {
             List<Player> inside = run.world().getPlayers();
             tell(sender, "[staff] " + run.describe(),
@@ -220,6 +235,10 @@ final class DawnmineCommand implements BasicCommand {
             sender.sendPlainMessage("config.yml is read again. Wrong values are named in the server log.");
             return;
         }
+        if (TuningCommand.TOPICS.contains(action)) {
+            tuning.tell(sender, List.of(args).subList(1, args.length).toArray(String[]::new));
+            return;
+        }
         Settings.Key key = args.length < 3 ? null : Settings.find(args[2]);
         if (key == null) {
             sender.sendPlainMessage(args.length < 3 ? "Usage: /dawnmine config get|set|add|remove|reset <name> [value]"
@@ -263,6 +282,19 @@ final class DawnmineCommand implements BasicCommand {
     private void changed(CommandSender sender, Settings.Key key) {
         plugin.getSLF4JLogger().info("{} set {} to {}", sender.getName(), key.name(), settings.shown(key));
         sender.sendPlainMessage(key.name() + " = " + settings.shown(key) + ". " + key.timing().text);
+    }
+
+    private void encounters(CommandSender sender, Player player, String[] args) {
+        if (!run.open()) {
+            sender.sendPlainMessage(travel.closed());
+        } else if (!word(args, 1).equals("wake")) {
+            plugin.encounters().describe().forEach(sender::sendPlainMessage);
+        } else if (player == null || !travel.isInside(player)) {
+            sender.sendPlainMessage("Stand in the mine to wake the monsters around you.");
+        } else {
+            sender.sendPlainMessage("Woke " + plugin.encounters().wake(player.getLocation(), Integer.MAX_VALUE)
+                    + " place(s).");
+        }
     }
 
     private void reset(CommandSender sender, String what) {
@@ -311,12 +343,17 @@ final class DawnmineCommand implements BasicCommand {
                 case "setup" -> List.of("initialize");
                 case "teleporter" -> List.of("bind", "unbind", "status");
                 case "reset" -> List.of("status", "now");
-                case "config" -> List.of("get", "set", "add", "remove", "reset", "reload");
+                case "encounters" -> List.of("status", "wake");
+                case "config" -> Stream.concat(Stream.of("get", "set", "add", "remove", "reset", "reload"),
+                        TuningCommand.TOPICS.stream()).toList();
                 default -> List.of();
             };
         }
         if (!verb.equals("config")) {
             return List.of();
+        }
+        if (TuningCommand.TOPICS.contains(args[1])) {
+            return TuningCommand.suggest(List.of(args).subList(1, args.length).toArray(String[]::new));
         }
         if (args.length == 3) {
             boolean lists = args[1].equals("add") || args[1].equals("remove");

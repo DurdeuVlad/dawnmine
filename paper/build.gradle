@@ -41,8 +41,33 @@ sourceSets.main.java {
     exclude { it.file == new File(modJava, 'com/dwurdy/dawnmine/generation/SegmentGeometry.java') }
 }
 
+def modData = '../src/main/resources/data/dawnmine'
+// The mod's loot, without the items of other mods: Minecraft refuses a whole table for one unknown item.
+def lootTables = tasks.register('lootTables') {
+    def from = file("$modData/loot_table")
+    def into = layout.buildDirectory.dir('loot_table').get().asFile
+    inputs.dir from
+    outputs.dir into
+    doLast {
+        from.eachFileRecurse(groovy.io.FileType.FILES) { json ->
+            def table = new groovy.json.JsonSlurper().parse(json)
+            table.pools.each { pool -> pool.entries.removeAll { it.name && !it.name.startsWith('minecraft:') } }
+            table.pools.removeAll { it.entries.isEmpty() }
+            def out = new File(into, from.toPath().relativize(json.toPath()).toString())
+            out.parentFile.mkdirs()
+            out.text = groovy.json.JsonOutput.toJson(table)
+        }
+    }
+}
+
 processResources {
-    from('../src/main/resources/data/dawnmine/ore_catalog/standard.json') { into 'ore_catalog' }
+    // The mod's own tables, one copy for both.
+    from(modData) {
+        include 'ore_catalog/standard.json', 'encounters/standard.json', 'mine_rewards/standard.json',
+                'progression/standard.json'
+        into 'data'
+    }
+    from(lootTables) { into 'mine_pack/data/dawnmine/loot_table' }
     inputs.property 'version', version
     filesMatching('paper-plugin.yml') { expand version: version }
 }

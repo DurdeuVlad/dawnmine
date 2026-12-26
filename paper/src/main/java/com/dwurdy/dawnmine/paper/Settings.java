@@ -74,6 +74,16 @@ final class Settings {
         flag("mobsBreakBlocks", false, "monsters can change blocks and pick up items in the mine", Timing.NOW);
         choice("checkpointTravel", "discovered", List.of("discovered", "all", "off"),
                 "travel to checkpoints somebody found today, to all of them, or to none", Timing.NOW);
+        number("dispatchRows", 6, 1, 6, "rows of the private storage; stacks in lost rows are kept", Timing.NOW);
+        flag("foremanBoss", true, "one boss per run in the deepest layer", Timing.NOW);
+        number("foremanHealth", 300, 20, 1024, "the Foreman's health against one player", Timing.NOW);
+        number("foremanHealthPerPlayer", 150, 0, 1024, "health he gains with every further player", Timing.NOW);
+        number("foremanMaxHealth", 1000, 20, 1024, "the most health he can have", Timing.NOW);
+        number("foremanDamagePercent", 100, 0, 1000, "how hard he hits, in percent", Timing.NOW);
+        number("foremanCrew", 6, 0, 20, "the most miners he calls at a time", Timing.NOW);
+        list("structureSites", List.of(Mineshafts.ID + "=5"), Mineshafts.ID + "=<0 to 32>",
+                "how many mineshafts a mine has; the structures of other mods exist only in the Dawnmine mod",
+                Timing.NEXT_RUN, Settings::structure, 1);
         number("mineRegionRadiusChunks", 64, 64, 96, "radius of the mine in chunks", Timing.NEXT_RUN);
     }
 
@@ -176,6 +186,11 @@ final class Settings {
     }
 
     @SuppressWarnings("unchecked")
+    int mineshafts() {
+        return this.<String>list("structureSites").stream()
+                .mapToInt(entry -> Integer.parseInt(entry.substring(entry.indexOf('=') + 1))).sum();
+    }
+
     <T> List<T> list(String name) {
         return (List<T>) values.get(name);
     }
@@ -261,6 +276,14 @@ final class Settings {
             }
         }
         return String.join(",", Rules.LAYERS.stream().filter(layers::contains).toList());
+    }
+
+    private static String structure(String raw) {
+        String[] part = raw.trim().split("=", 2);
+        if (!part[0].equals(Mineshafts.ID) || part.length < 2 || !part[1].matches("[0-9]|[12][0-9]|3[0-2]")) {
+            throw new IllegalArgumentException("'" + raw + "' is not " + Mineshafts.ID + "=<0 to 32>");
+        }
+        return raw.trim();
     }
 
     private static String block(String raw) {

@@ -49,6 +49,8 @@ final class MineRun {
     private int radius;
     /** What the current work covers: also the outer chunks of a wider mine that a smaller one replaces. */
     private int sweep;
+    /** The owner's ore changes this run was made with. */
+    private String changes;
     private String lastDue;
     private String schedule;
     /** Checkpoints somebody reached in this run; everybody can travel to them. */
@@ -78,6 +80,7 @@ final class MineRun {
         seed = saved.contains("seed") ? saved.getLong("seed") : new Random().nextLong();
         radius = saved.getInt("radius", plugin.settings().number("mineRegionRadiusChunks"));
         sweep = saved.getInt("sweep", radius);
+        changes = saved.getString("changes", "");
         lastDue = saved.getString("lastDue", "");
         schedule = saved.getString("schedule", "");
         found.addAll(saved.getStringList("checkpoints"));
@@ -93,7 +96,8 @@ final class MineRun {
     private void plan() {
         long planned = seed;
         int size = radius;
-        terrain = CompletableFuture.supplyAsync(() -> new MineTerrain(planned, size));
+        var ores = Tuning.parse(changes);
+        terrain = CompletableFuture.supplyAsync(() -> new MineTerrain(planned, size, ores));
         terrain.exceptionally(t -> {
             plugin.getSLF4JLogger().error("Planning the mine of seed {} failed", planned, t);
             return null;
@@ -108,6 +112,7 @@ final class MineRun {
         out.set("radius", radius);
         out.set("sweep", sweep);
         out.set("cursor", work == Work.VERIFY ? 0 : finished);
+        out.set("changes", changes);
         out.set("lastDue", lastDue);
         out.set("schedule", schedule);
         out.set("checkpoints", List.copyOf(found));
@@ -121,6 +126,10 @@ final class MineRun {
 
     World world() {
         return Bukkit.getWorld(MINE);
+    }
+
+    long seed() {
+        return seed;
     }
 
     Status status() {
@@ -225,6 +234,9 @@ final class MineRun {
     void start(Work next) {
         if (next == Work.GENERATE) {
             status = Status.PREPARING;
+            radius = plugin.settings().number("mineRegionRadiusChunks");
+            changes = plugin.tuning().changes();
+            plan();
         }
         work = next;
         sweep = radius;
@@ -239,6 +251,7 @@ final class MineRun {
         int wanted = plugin.settings().number("mineRegionRadiusChunks");
         sweep = Math.max(radius, wanted);
         radius = wanted;
+        changes = plugin.tuning().changes();
         found.clear();
         claims.clear();
         plan();

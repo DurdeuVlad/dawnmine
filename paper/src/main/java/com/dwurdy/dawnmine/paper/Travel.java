@@ -30,6 +30,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Every way into the mine, through it and out of it: commands, lodestones, checkpoints, and coming back online. */
@@ -136,8 +137,16 @@ final class Travel implements Listener {
         String saved = player.getPersistentDataContainer().get(RETURN, PersistentDataType.STRING);
         return firstLanding(java.util.Arrays.asList(saved == null ? null : read(saved), exit(), spawn()), 0)
                 .thenCompose(target -> {
+                    // Closing a menu drops the stack on the cursor when the inventory is full: not in the mine.
+                    ItemStack held = player.getItemOnCursor();
+                    player.setItemOnCursor(null);
                     ready(player);
-                    return player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN);
+                    return player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN)
+                            .whenComplete((moved, error) -> {
+                                if (!held.isEmpty()) {
+                                    Encounters.give(player, held);
+                                }
+                            });
                 }).whenComplete((moved, error) -> {
                     leaving.remove(player.getUniqueId());
                     if (error != null) {
@@ -191,7 +200,7 @@ final class Travel implements Listener {
         int layer = stack.layerAt(at.getBlockX(), at.getBlockY(), at.getBlockZ());
         CaveStack.Waypoint top = stack.nearestWayDown(layer, at.getBlockX(), at.getBlockZ());
         if (top == null) {
-            return "This is the deepest layer.";
+            return ("This is the deepest layer. " + plugin.foreman().whereabouts()).trim();
         }
         int dx = top.x() - at.getBlockX();
         int dz = top.z() - at.getBlockZ();
@@ -313,6 +322,20 @@ final class Travel implements Listener {
         }
         CheckpointSites.Site site = run.planned()
                 ? run.terrain().checkpoints.padAt(block.getX(), block.getY(), block.getZ()) : null;
+        if (is(block, HubLayout.DISPATCH_CONSOLE) && !stone) {
+            return () -> plugin.dispatch().open(player);
+        }
+        if (site != null && !stone && site.isDispatch(block.getX(), block.getY(), block.getZ())) {
+            return () -> {
+                find(player, site);
+                if (site.onPad(player.getLocation().getBlockX(), player.getLocation().getBlockY(),
+                        player.getLocation().getBlockZ())) {
+                    plugin.dispatch().open(player);
+                } else {
+                    player.sendPlainMessage("Step onto the checkpoint pad to open your Dispatch.");
+                }
+            };
+        }
         if (site != null && stone && site.isReturn(block.getX(), block.getY(), block.getZ())) {
             return () -> {
                 find(player, site);

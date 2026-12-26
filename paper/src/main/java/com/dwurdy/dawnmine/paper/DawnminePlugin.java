@@ -12,6 +12,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.event.world.WorldInitEvent;
+import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** The Paper plugin: puts the parts together and gives them their ticks. */
@@ -19,24 +20,34 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
     static final String ADMIN = "dawnmine.admin";
 
     private Settings settings;
+    private Tuning tuning;
     private MineRun run;
     private Travel travel;
     private DailyReset schedule;
     private SafeZones zones;
     private Rules rules;
+    private Dispatch dispatch;
+    private Encounters encounters;
+    private LootChests loot;
+    private Foreman foreman;
 
     @Override
     public void onEnable() {
         settings = new Settings(this);
+        tuning = new Tuning(this);
         run = new MineRun(this);
         travel = new Travel(this, run);
         schedule = new DailyReset(this, run, settings);
         zones = new SafeZones(run, travel);
         rules = new Rules(run, zones, schedule, settings);
-        for (Listener listener : List.of(this, travel, rules)) {
+        dispatch = new Dispatch(this, run, zones);
+        encounters = new Encounters(this, run, zones, tuning);
+        loot = new LootChests(run, encounters, tuning);
+        foreman = new Foreman(run, encounters, settings);
+        for (Listener listener : List.of(this, travel, rules, dispatch, encounters, loot, foreman)) {
             getServer().getPluginManager().registerEvents(listener, this);
         }
-        registerCommand("dawnmine", new DawnmineCommand(this, run, travel, schedule, settings));
+        registerCommand("dawnmine", new DawnmineCommand(this, run, travel, schedule));
     }
 
     /** The plugin is enabled before worlds are made, so every chunk of the mine passes through the populator. */
@@ -44,6 +55,13 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
     public void onWorldInit(WorldInitEvent event) {
         if (event.getWorld().getKey().equals(MineRun.MINE)) {
             event.getWorld().getPopulators().add(run.populator());
+        }
+    }
+
+    @EventHandler
+    public void onWorldSave(WorldSaveEvent event) {
+        if (event.getWorld().equals(Bukkit.getWorlds().getFirst())) {
+            dispatch.saveAll();
         }
     }
 
@@ -66,9 +84,13 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
         run.tick();
         if (Bukkit.getCurrentTick() % 10 == 0) {
             zones.clear();
+            dispatch.tick();
         }
+        foreman.tick();
         if (Bukkit.getCurrentTick() % 20 == 0) {
             travel.findCheckpoints();
+            encounters.tick();
+            loot.tick();
             schedule.evaluate(ZonedDateTime.now(settings.resetZone()));
         }
     }
@@ -77,11 +99,29 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         if (run != null) {
             run.save();
+            dispatch.saveAll();
+            foreman.withdraw();
         }
     }
 
     Settings settings() {
         return settings;
+    }
+
+    Tuning tuning() {
+        return tuning;
+    }
+
+    Dispatch dispatch() {
+        return dispatch;
+    }
+
+    Encounters encounters() {
+        return encounters;
+    }
+
+    Foreman foreman() {
+        return foreman;
     }
 
     Travel travel() {
@@ -95,6 +135,7 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
     /** Sends everybody out and builds a new mine. {@code why} starts the sentence staff read. */
     void reset(String why) {
         tellStaff(why + " started; the mine is closed until the new one is ready.");
+        foreman.withdraw();
         run.world().getPlayers().forEach(player -> {
             player.sendPlainMessage("The Dawnmine is resetting for a new day. You are taken to the surface with "
                     + "everything you carry.");

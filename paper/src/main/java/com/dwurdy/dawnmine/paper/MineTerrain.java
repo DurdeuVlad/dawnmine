@@ -1,26 +1,18 @@
 package com.dwurdy.dawnmine.paper;
 
-import com.dwurdy.dawnmine.cave.CavePlanner;
 import com.dwurdy.dawnmine.cave.CaveSheet;
 import com.dwurdy.dawnmine.cave.CaveStack;
 import com.dwurdy.dawnmine.cave.CheckpointSites;
+import com.dwurdy.dawnmine.cave.EncounterSites;
+import com.dwurdy.dawnmine.cave.ForemanLair;
 import com.dwurdy.dawnmine.cave.Landmarks;
 import com.dwurdy.dawnmine.cave.LampTrails;
 import com.dwurdy.dawnmine.cave.LayerRock;
 import com.dwurdy.dawnmine.cave.LootSites;
 import com.dwurdy.dawnmine.cave.OreField;
-import com.dwurdy.dawnmine.cave.OreRock;
 import com.dwurdy.dawnmine.generation.HubBuilder;
-import com.dwurdy.dawnmine.generation.OreRarity;
 import com.dwurdy.dawnmine.generation.SegmentGeometry;
 import com.dwurdy.dawnmine.topology.TopoBounds;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -30,19 +22,17 @@ import java.util.Map;
 import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.configuration.ConfigurationSection;
 
 /**
  * Every block of one run's mine, as a pure function of its seed. World generation and the daily reset both
  * ask this class, so a restored chunk is the same as a freshly generated one. The order of the steps is the
- * mod's ({@code CaveTerrain.carve}): rock, caves, water, stairs, ore, landmarks, loot, lamps, checkpoints, hub.
+ * mod's ({@code CaveTerrain.carve}): rock, caves, water, stairs, ore, mineshafts, landmarks, loot, lamps, checkpoints, hub.
  */
 final class MineTerrain {
     static final int MIN_Y = -160;
     static final int HEIGHT = 480;
-    private static final List<String> TIERS = List.of("upper", "middle", "chaos", "nether");
 
     private static final BlockData AIR = Material.AIR.createBlockData();
     private static final BlockData CAVE_AIR = Material.CAVE_AIR.createBlockData();
@@ -66,7 +56,12 @@ final class MineTerrain {
     private final Set<Material> ores = EnumSet.noneOf(Material.class);
     private final Landmarks landmarks;
     private final BlockData[] landmarkBlocks;
-    private final LootSites loot;
+    final LootSites loot;
+    final EncounterSites encounters;
+    /** Where the Foreman waits, or null. */
+    final ForemanLair lair;
+    final Mineshafts mineshafts;
+    private final BlockData[] mineshaftBlocks;
     private final LampTrails lamps;
     private final BlockData[] checkpointBlocks;
     private final Map<Long, List<HubBlock>> hub = new HashMap<>();
@@ -74,12 +69,12 @@ final class MineTerrain {
     private record HubBlock(int y, BlockData block) { }
 
     /** Plans the whole mine; takes seconds, so never call it on the server thread. */
-    MineTerrain(long seed, int radiusChunks) {
+    MineTerrain(long seed, int radiusChunks, ConfigurationSection changes) {
         this.seed = seed;
         this.radiusChunks = radiusChunks;
         stack = CaveStack.plan(radiusChunks, seed);
         layerRock = new LayerRock(stack, seed);
-        ore = new OreField(stack, seed, oreTables());
+        ore = new OreField(stack, seed, Ores.tables(changes), Ores.density(changes));
         oreBlocks = new BlockData[ore.oreCount()];
         for (int i = 0; i < oreBlocks.length; i++) {
             oreBlocks[i] = Bukkit.createBlockData(ore.ore(i).id());
@@ -90,6 +85,11 @@ final class MineTerrain {
         checkpoints = CheckpointSites.plan(stack);
         checkpointBlocks = parse(checkpoints.palette());
         loot = LootSites.plan(stack, landmarks, seed);
+        encounters = EncounterSites.plan(stack, landmarks, seed);
+        lair = ForemanLair.plan(stack, checkpoints);
+        mineshafts = Mineshafts.plan(stack, landmarks, loot, checkpoints, seed, radiusChunks,
+                changes.getInt("mineshafts"));
+        mineshaftBlocks = parse(Mineshafts.PALETTE);
         lamps = LampTrails.plan(stack, landmarks, loot, checkpoints);
         for (var step : HubBuilder.build(bounds()).operations()) {
             BlockData block = step.kind() == SegmentGeometry.BlockKind.OPEN ? CAVE_AIR : block(step.blockId());
@@ -158,6 +158,7 @@ final class MineTerrain {
             set(out, base, tread.floor(), stair(tread));
         }
         edits(out, base, oreColumns.get(key), oreBlocks);
+        edits(out, base, mineshafts.columns().get(key), mineshaftBlocks);
         edits(out, base, landmarks.columns().get(key), landmarkBlocks);
         for (int layer = 0; layer < stack.layers(); layer++) {
             LootSites.Site site = loot.atColumn(layer, x, z);
@@ -236,42 +237,5 @@ final class MineTerrain {
 
     private static BlockData[] parse(List<String> palette) {
         return palette.stream().map(MineTerrain::block).toArray(BlockData[]::new);
-    }
-
-    /** One weighted ore table per layer from the mod's own catalogue, without ores this server doesn't have. */
-    private static List<List<OreField.Ore>> oreTables() {
-        JsonObject root;
-        try (var in = new InputStreamReader(
-                MineTerrain.class.getResourceAsStream("/ore_catalog/standard.json"), StandardCharsets.UTF_8)) {
-            root = JsonParser.parseReader(in).getAsJsonObject();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        List<JsonObject> ores = new ArrayList<>();
-        java.util.Set<String> known = new java.util.HashSet<>();
-        for (JsonElement element : root.getAsJsonArray("ores")) {
-            JsonObject entry = element.getAsJsonObject();
-            String id = entry.get("block").getAsString();
-            boolean resource = !entry.has("kind") || entry.get("kind").getAsString().equals("resource");
-            if (resource && Registry.MATERIAL.get(NamespacedKey.fromString(id)) != null) {
-                ores.add(entry);
-                known.add(id);
-            }
-        }
-        List<List<OreField.Ore>> tables = new ArrayList<>();
-        for (int layer = 0; layer < CavePlanner.LAYERS; layer++) {
-            List<OreField.Ore> table = new ArrayList<>();
-            for (JsonObject entry : ores) {
-                if (entry.get("tier").getAsString().equalsIgnoreCase(TIERS.get(layer))) {
-                    String id = entry.get("block").getAsString();
-                    OreRarity.Range size = OreRarity.sizeFor(id);
-                    String variant = OreRock.variant(layer, id);
-                    table.add(new OreField.Ore(known.contains(variant) ? variant : id,
-                            entry.get("weight").getAsInt(), size.min(), size.max()));
-                }
-            }
-            tables.add(table);
-        }
-        return tables;
     }
 }
