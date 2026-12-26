@@ -43,8 +43,8 @@ public final class MineShellGeometry {
         }
         ChunkGenerator generator = mine.getChunkSource().getGenerator();
         int shellRadius;
-        if (generator instanceof RunSeedNoiseLevelSource noise) {
-            shellRadius = noise.shellRadiusChunks();
+        if (generator instanceof RunSeedNoiseLevelSource) {
+            return ""; // builds every run in the run's own size
         } else if (generator instanceof BoundedFlatLevelSource bounded) {
             shellRadius = bounded.shellRadiusChunks();
         } else {
@@ -67,7 +67,7 @@ public final class MineShellGeometry {
                 || data.boundMaxChunkX() != expectedRadiusChunks - 1
                 || data.boundMaxChunkZ() != expectedRadiusChunks - 1) {
             return "saved run bounds do not match the " + expectedRadiusChunks
-                    + "-chunk bedrock shell; run '/dawnmine recover repair' after fixing config";
+                    + "-chunk bedrock shell; run '/dawnmine recover repair'";
         }
         return "";
     }

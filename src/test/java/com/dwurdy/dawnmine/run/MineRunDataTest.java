@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.dwurdy.dawnmine.cave.MineLayout;
+import com.dwurdy.dawnmine.cave.SeedLayouts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import java.util.List;
@@ -16,6 +18,43 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 class MineRunDataTest {
+    @Test
+    void aRunKeepsItsShapeAndTheReservedOneArrivesWithItsSeed() {
+        MineRunData data = new MineRunData();
+        MineLayout first = new MineLayout(4, 80, 100, 100, 100, false);
+        MineLayout second = new MineLayout(12, 120, 0, 50, 130, true);
+        data.beginNewRun("a", 1, 42L, "2026-11-02", first, 48);
+        data.armPendingRun(84L, second, 96);
+
+        MineRunData restored = MineRunData.load(data.save(new CompoundTag(), null), null);
+        assertEquals(first, restored.layout());
+        assertEquals(48, restored.radiusChunks());
+        assertEquals(96, restored.generatedRadiusChunks(), "chunks made during the reset belong to the next run");
+        assertEquals(first, SeedLayouts.of(42L));
+        assertEquals(second, SeedLayouts.of(84L));
+
+        // The settings may have changed again meanwhile: what was reserved counts.
+        restored.beginNewRun("b", 2, 7L, "2026-11-03", MineLayout.DEFAULT, 64);
+        assertEquals(84L, restored.seed());
+        assertEquals(second, restored.layout());
+        assertEquals(96, restored.radiusChunks());
+        assertEquals(-96, restored.boundMinChunkX());
+    }
+
+    @Test
+    void aRunFromBeforeLayoutsWereSavedHasTheDefaultOne() {
+        MineRunData data = new MineRunData();
+        data.beginNewRun("a", 1, 43L, "2026-11-02", MineLayout.DEFAULT, 64);
+        data.armPendingRun(85L, MineLayout.DEFAULT, 64);
+        CompoundTag old = data.save(new CompoundTag(), null);
+        old.remove("layout");
+        old.remove("pendingLayout");
+        old.remove("pendingRadius");
+        MineRunData restored = MineRunData.load(old, null);
+        assertEquals(MineLayout.DEFAULT, restored.layout());
+        assertEquals(64, restored.generatedRadiusChunks());
+    }
+
     @Test
     void rebindingSurfaceExitReplacesTheOldSafeZone() {
         MineRunData data = readyRun();

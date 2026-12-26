@@ -8,13 +8,13 @@ import java.util.Map;
 
 /**
  * The whole mine's cave terrain: {@link CavePlanner#LAYERS} stacked layers, each spanning the
- * shell, joined by {@value #DESCENTS_PER_PAIR} staircases per layer pair. Pure and deterministic.
+ * shell, joined by {@link MineLayout#staircases} staircases per layer pair ({@value #DESCENTS_PER_PAIR} by default). Pure and deterministic.
  *
  * <p>Placement: each layer's staircases sit at a fixed, predictable spot - evenly spread around
  * the hub by compass direction, as far out as the smaller of this layer and the one below it can
  * safely hold (see {@link #fixedRadialTops}) - not found only by exploring. A player who picks a
- * direction and walks knows a way down exists. Each layer pair's 8 angles are rotated a further
- * 1/16 turn from the pair above it, so a landing from one pair never sits directly in line, at a
+ * direction and walks knows a way down exists. Each layer pair's angles are rotated half a
+ * step from the pair above it, so a landing from one pair never sits directly in line, at a
  * similar radius, with the next pair's own outgoing staircase in the same direction.
  *
  * <p>A staircase is a 3-wide, {@value #TUBE_HEIGHT}-high tunnel whose floor falls by exactly one
@@ -64,13 +64,15 @@ public final class CaveStack {
      * {@code Direction}/{@code BlockState} translation. */
     public record StairTread(int floor, int dx, int dz) { }
 
+    private final MineLayout layout;
     private final CaveSheet[] sheets;
     private final List<Descent> descents;
     private final Map<Long, int[]> tubeColumns;
     private final Map<Long, Integer> dropperLandings;
     private final Map<Long, List<StairTread>> stairTreads;
 
-    private CaveStack(CaveSheet[] sheets, List<Descent> descents) {
+    private CaveStack(MineLayout layout, CaveSheet[] sheets, List<Descent> descents) {
+        this.layout = layout;
         this.sheets = sheets;
         this.descents = List.copyOf(descents);
         this.tubeColumns = buildTubeColumns(descents);
@@ -136,6 +138,9 @@ public final class CaveStack {
         }
         return out;
     }
+
+    /** The layout this stack was planned with; everything placed in the caves follows it too. */
+    public MineLayout layout() { return layout; }
 
     public int layers() { return sheets.length; }
 
@@ -208,10 +213,14 @@ public final class CaveStack {
     /** Plans the stack, retrying with a different (still deterministic) choice of ways down if a
      * layer cannot place or route all three: the layers themselves stay the same. */
     public static CaveStack plan(int shellChunks, long seed) {
+        return plan(shellChunks, seed, MineLayout.DEFAULT);
+    }
+
+    public static CaveStack plan(int shellChunks, long seed, MineLayout layout) {
         IllegalStateException last = null;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             try {
-                return planOnce(shellChunks, seed, attempt);
+                return planOnce(shellChunks, seed, layout, attempt);
             } catch (IllegalStateException e) {
                 last = e;
             }
@@ -220,7 +229,7 @@ public final class CaveStack {
                 + " attempts: " + last.getMessage(), last);
     }
 
-    private static CaveStack planOnce(int shellChunks, long seed, int attempt) {
+    private static CaveStack planOnce(int shellChunks, long seed, MineLayout layout, int attempt) {
         int layers = CavePlanner.LAYERS;
         CavePlanner.Spec[] specs = new CavePlanner.Spec[layers];
         CavePlanner.Fields[] fields = new CavePlanner.Fields[layers];
@@ -230,7 +239,7 @@ public final class CaveStack {
         CaveSheet[] finals = new CaveSheet[layers];
         List<Descent> all = new ArrayList<>();
 
-        fields[0] = CavePlanner.fields(specs[0], seed);
+        fields[0] = CavePlanner.fields(specs[0], seed, layout.cavePercent());
         List<CavePlanner.Pin> inPins = new ArrayList<>();
         BitSet excludedIn = new BitSet();
         for (int k = 0; k < layers; k++) {
@@ -240,11 +249,11 @@ public final class CaveStack {
                 finals[k] = pass1;
                 break;
             }
-            fields[k + 1] = CavePlanner.fields(specs[k + 1], seed);
+            fields[k + 1] = CavePlanner.fields(specs[k + 1], seed, layout.cavePercent());
             CaveSheet next0 = CavePlanner.finish(fields[k + 1], List.of(), new BitSet());
 
             int[][] tops = fixedRadialTops(pass1, specs[k], specs[k + 1],
-                    seed + k * 31L + attempt * 1_000_003L, k, k == 0);
+                    seed + k * 31L + attempt * 1_000_003L, k, k == 0, layout.staircases());
             List<Descent> pair = new ArrayList<>();
             List<CavePlanner.Pin> outPins = new ArrayList<>();
             List<CavePlanner.Pin> nextPins = new ArrayList<>();
@@ -274,7 +283,7 @@ public final class CaveStack {
             inPins = nextPins;
             excludedIn = excludedNext;
         }
-        return new CaveStack(finals, all);
+        return new CaveStack(layout, finals, all);
     }
 
     /** Layer 0 keeps clear of the hub box. */
@@ -282,7 +291,7 @@ public final class CaveStack {
         return layer == 0;
     }
 
-    /** Picks {@link #DESCENTS_PER_PAIR} staircase tops, one per compass direction evenly spread
+    /** Picks {@code count} staircase tops, one per compass direction evenly spread
      * around the hub at a fixed radius - not found by exploring, but a real, predictable spot a
      * player can walk straight toward. The radius is clamped to what BOTH this layer and the one
      * below it (per {@code CavePlanner.LAYER_EXTENT_SCALE}, each layer can be a different size)
@@ -290,19 +299,19 @@ public final class CaveStack {
      * below leaves no landing within reach, since every candidate would sit far outside the
      * slope-distance window {@code buildDescent} requires. */
     private static int[][] fixedRadialTops(CaveSheet s, CavePlanner.Spec spec, CavePlanner.Spec nextSpec,
-                                           long seed, int pairIndex, boolean hubLayer) {
+                                           long seed, int pairIndex, boolean hubLayer, int count) {
         // Always as far out as the smaller of the two layers safely allows - a fixed numeric
         // target (an earlier version of this method had one) is never reachable anyway once a
         // deeper layer's own shrink (CavePlanner.LAYER_EXTENT_SCALE) is accounted for, so using
         // it was misleading rather than meaningful.
         int radius = Math.min(Math.min(spec.maxX(), spec.maxZ()), Math.min(nextSpec.maxX(), nextSpec.maxZ()))
                 - EDGE_MARGIN - 80;
-        int[][] tops = new int[DESCENTS_PER_PAIR][];
-        for (int j = 0; j < DESCENTS_PER_PAIR; j++) {
+        int[][] tops = new int[count][];
+        for (int j = 0; j < count; j++) {
             // Rotated 1/16 turn per layer pair so a landing from the pair above never lines up,
             // at a similar radius, with this pair's own outgoing staircase in the same direction
             // - otherwise that gap can read as a short hop rather than a real leg of the journey.
-            double angle = 2 * Math.PI * j / DESCENTS_PER_PAIR + pairIndex * (Math.PI / DESCENTS_PER_PAIR);
+            double angle = 2 * Math.PI * j / count + pairIndex * (Math.PI / count);
             int tx = (int) Math.round(radius * Math.cos(angle));
             int tz = (int) Math.round(radius * Math.sin(angle));
             Rng rng = new Rng(seed ^ 0x5441495253544F50L ^ (j * 0x9E3779B97F4A7C15L));

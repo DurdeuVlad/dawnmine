@@ -37,11 +37,13 @@ public final class CavePlanner {
     private static final int GATE_HEIGHT = 4;
     /** The cave stack is designed and tested for the default 2048-block shell up to 96 chunks
      * (memory is about 28 bytes per column per layer). */
-    private static final int MIN_SHELL_CHUNKS = 64;
+    private static final int MIN_SHELL_CHUNKS = 48;
     private static final int MAX_SHELL_CHUNKS = 96;
     /** Open regions smaller than this many columns are filled in instead of joined. */
     private static final int MIN_REGION = 60;
     private static final int CHANNEL_HEIGHT = 5;
+    /** How far the cavern threshold moves for 100 percent more or less open rock. */
+    private static final double CAVERN_SHIFT = 0.2;
 
     /** Number of stacked layers in the mine. */
     public static final int LAYERS = 4;
@@ -69,7 +71,7 @@ public final class CavePlanner {
          * (6 blocks of rock margin). Layers are separated by solid rock. */
         public static Spec layer(int index, int shellRadiusChunks) {
             if (shellRadiusChunks < MIN_SHELL_CHUNKS || shellRadiusChunks > MAX_SHELL_CHUNKS) {
-                throw new IllegalArgumentException("cave layer supports shells of 64.." + MAX_SHELL_CHUNKS
+                throw new IllegalArgumentException("cave layer supports shells of " + MIN_SHELL_CHUNKS + ".." + MAX_SHELL_CHUNKS
                         + " chunks, not " + shellRadiusChunks);
             }
             int e = (int) Math.round((shellRadiusChunks * 16 - 6) * LAYER_EXTENT_SCALE[index]);
@@ -132,6 +134,12 @@ public final class CavePlanner {
     }
 
     public static Fields fields(Spec spec, long baseSeed) {
+        return fields(spec, baseSeed, 100);
+    }
+
+    /** {@code cavePercent} moves the point where the cavern noise opens the rock; 100 is the normal mine. */
+    public static Fields fields(Spec spec, long baseSeed, int cavePercent) {
+        double cavernFrom = 0.24 - (cavePercent - 100) / 100.0 * CAVERN_SHIFT;
         long seed = baseSeed ^ spec.salt();
         int w = spec.maxX() - spec.minX() + 1;
         int d = spec.maxZ() - spec.minZ() + 1;
@@ -155,7 +163,7 @@ public final class CavePlanner {
                 f.noiseFloor[i] = (float) Math.max(floorMin, Math.min(floorMax, fn));
 
                 double c = cavern.fbm((x + 500) / 110.0, (z - 300) / 110.0, 4, 2.0, 0.5);
-                double hc = smooth(clamp01((c - 0.24) / 0.25));
+                double hc = smooth(clamp01((c - cavernFrom) / 0.25));
                 double raw = hc > 0 ? 4 + hc * (spec.maxHeight() - 4) : 0;
                 raw = Math.max(raw, tunnel(tunA, tunAWidth, x, z, 0, 0));
                 raw = Math.max(raw, tunnel(tunB, tunBWidth, x, z, 4000, -2500));

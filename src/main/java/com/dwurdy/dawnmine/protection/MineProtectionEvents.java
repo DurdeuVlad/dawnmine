@@ -1,6 +1,9 @@
 package com.dwurdy.dawnmine.protection;
 
 import com.mojang.logging.LogUtils;
+import com.dwurdy.dawnmine.cave.CheckpointSites;
+import com.dwurdy.dawnmine.command.Permissions;
+import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.generation.OreCatalog;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineRunData;
@@ -24,6 +27,8 @@ import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -31,8 +36,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MinecartItem;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
@@ -42,6 +49,7 @@ import net.neoforged.neoforge.event.entity.EntityMobGriefingEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -85,25 +93,32 @@ public final class MineProtectionEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Player player = event.getPlayer();
         if (!isOwnedMinePosition(level, event.getPos())) return;
-        if (player.isCreative() && player.hasPermissions(2)) return;
+        if (isStaffBuilder(player)) return;
 
         ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(event.getState().getBlock());
         MineRunData data = MineManager.get(level.getServer()).data();
         // The caves write their veins straight into the chunk, without a record per block. No record is
-        // needed: players cannot place blocks here, so any ore outside the safe zones is the mine's own.
+        // needed: any ore outside the safe zones is the mine's own, or was put there by a player.
         boolean allowed = OreCatalog.active().entry(blockId).isPresent()
                 && (data.isGeneratedMineOre(level, event.getPos(), blockId)
                         || !data.isInSafeZone(level, event.getPos()))
-                || isLeftByAnotherMod(event.getState(), blockId);
+                || isLeftByAnotherMod(event.getState(), blockId)
+                || BlockList.contains(DawnmineConfig.breakableBlocks(), event.getState())
+                        && !isProtected(level, event.getPos());
         if (!allowed) {
             event.setCanceled(true);
-            sendDenial(player, Action.BLOCK_BREAK,
-                    "Only ores can be mined here.");
+            sendDenial(player, Action.BLOCK_BREAK, DawnmineConfig.breakableBlocks().isEmpty()
+                    ? "Only ores can be mined here."
+                    : "That block cannot be broken here.");
         }
     }
 
-    /** Players place nothing here, and the mine itself builds with vanilla blocks, so a block entity
-     * of another mod is a grave with somebody's things in it (or part of a mod's structure): it opens. */
+    /** Staff in creative mode may change anything. */
+    private static boolean isStaffBuilder(Player player) {
+        return player.isCreative() && player instanceof ServerPlayer serverPlayer && Permissions.isAdmin(serverPlayer);
+    }
+
+    /** The mine itself builds with vanilla blocks, so a block entity of another mod is a grave with somebody's things in it (or part of a mod's structure): it opens. */
     private static boolean isLeftByAnotherMod(BlockState state, ResourceLocation blockId) {
         return state.hasBlockEntity() && !blockId.getNamespace().equals("minecraft");
     }
@@ -113,6 +128,7 @@ public final class MineProtectionEvents {
     public void onPlayerDeathInMine(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !isMineWorld(player.level())) return;
         BlockPos pos = player.blockPosition();
+        TravelLock.release(player);
         player.sendSystemMessage(Component.literal("You died in the Dawnmine at " + pos.getX() + " " + pos.getY()
                 + " " + pos.getZ() + ". '/dawnmine enter' takes you back in, and checkpoints bring you closer. "
                 + "Whatever is left there is gone at the next reset, "
@@ -126,12 +142,22 @@ public final class MineProtectionEvents {
 
         Entity entity = event.getEntity();
         if (!(entity instanceof Player player)) {
-            event.setCanceled(true);
+            if (entity == null || !DawnmineConfig.mobsBreakBlocks() || isProtected(level, event.getPos())) {
+                event.setCanceled(true);
+            }
             return;
         }
-        if (player.isCreative() && player.hasPermissions(2)) return;
+        if (isStaffBuilder(player)) return;
 
         BlockState placed = event.getPlacedBlock();
+        boolean fire = placed.getBlock() instanceof BaseFireBlock && DawnmineConfig.allowHazardItems();
+        if (!fire && !BlockList.contains(DawnmineConfig.placeableBlocks(), placed)) {
+            event.setCanceled(true);
+            sendDenial(player, Action.BLOCK_PLACE, DawnmineConfig.placeableBlocks().equals(DawnmineConfig.DEFAULT_PLACEABLE)
+                    ? "Only ordinary/soul torches and ladders may be placed in the mine."
+                    : "That block cannot be placed in the mine.");
+            return;
+        }
         boolean torch = placed.is(Blocks.TORCH) || placed.is(Blocks.SOUL_TORCH);
         boolean ladder = placed.is(Blocks.LADDER);
         if (torch) {
@@ -157,15 +183,23 @@ public final class MineProtectionEvents {
             }
             return;
         }
-        event.setCanceled(true);
-        sendDenial(player, Action.BLOCK_PLACE,
-                "Only ordinary/soul torches and ladders may be placed in the mine.");
+        // Beds, doors and the like stand on more than one block.
+        boolean touchesProtected = event instanceof BlockEvent.EntityMultiPlaceEvent multi
+                ? multi.getReplacedBlockSnapshots().stream().anyMatch(spot -> isProtected(level, spot.getPos()))
+                : isProtected(level, event.getPos());
+        if (touchesProtected) {
+            event.setCanceled(true);
+            sendDenial(player, Action.BLOCK_PLACE,
+                    "Only torches and ladders may be placed in the hub and at checkpoints.");
+        }
     }
 
     @SubscribeEvent
     public void onToolModification(BlockToolModificationEvent event) {
         if (event.isSimulated() || !(event.getLevel() instanceof ServerLevel level)
-                || !isOwnedMinePosition(level, event.getPos())) return;
+                || !isOwnedMinePosition(level, event.getPos())
+                || BlockList.contains(DawnmineConfig.breakableBlocks(), event.getState())
+                        && !isProtected(level, event.getPos())) return;
         event.setCanceled(true);
         if (event.getPlayer() != null) {
             sendDenial(event.getPlayer(), Action.TERRAIN_MODIFICATION,
@@ -177,7 +211,8 @@ public final class MineProtectionEvents {
     public void onHazardItemUse(PlayerInteractEvent.RightClickBlock event) {
         Player player = event.getEntity();
         if (!(player.level() instanceof ServerLevel level)
-                || !isOwnedMinePosition(level, event.getPos())) return;
+                || !isOwnedMinePosition(level, event.getPos())
+                || DawnmineConfig.allowHazardItems() && !isProtected(level, event.getPos())) return;
         Item item = event.getItemStack().getItem();
         boolean hazardousUse = item instanceof BucketItem || item instanceof SpawnEggItem
                 || item instanceof MinecartItem || item == Items.FLINT_AND_STEEL
@@ -189,10 +224,28 @@ public final class MineProtectionEvents {
         }
     }
 
+    /** A bucket is not used on the block that was clicked: the game sends a second click for the item
+     * alone, which picks the place where it is looking. */
+    @SubscribeEvent
+    public void onBucketUse(PlayerInteractEvent.RightClickItem event) {
+        if (!(event.getItemStack().getItem() instanceof BucketItem)
+                || !(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerLevel level = player.serverLevel();
+        boolean allowed = DawnmineConfig.allowHazardItems();
+        if (!(player.pick(player.blockInteractionRange(), 1, true) instanceof BlockHitResult aim)
+                || aim.getType() == HitResult.Type.MISS
+                || java.util.stream.Stream.of(aim.getBlockPos(), aim.getBlockPos().relative(aim.getDirection()))
+                        .noneMatch(pos -> isOwnedMinePosition(level, pos) && (!allowed || isProtected(level, pos)))) return;
+        event.setCanceled(true);
+        player.containerMenu.sendAllDataToRemote(); // the client has already emptied or filled it
+        sendDenial(player, Action.TERRAIN_MODIFICATION, "That item cannot alter or create hazards in the mine.");
+    }
+
     @SubscribeEvent
     public void onLivingDestroyBlock(LivingDestroyBlockEvent event) {
         if (event.getEntity().level() instanceof ServerLevel level
-                && isOwnedMinePosition(level, event.getPos())) {
+                && isOwnedMinePosition(level, event.getPos())
+                && (!DawnmineConfig.mobsBreakBlocks() || isProtected(level, event.getPos()))) {
             event.setCanceled(true);
         }
     }
@@ -200,7 +253,11 @@ public final class MineProtectionEvents {
     @SubscribeEvent
     public void onMobGriefing(EntityMobGriefingEvent event) {
         Entity entity = event.getEntity();
-        if (entity.level() instanceof ServerLevel level && isOwnedMinePosition(level, entity.blockPosition())) {
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        // Creepers, fireballs and the wither ask here before their explosion breaks anything.
+        boolean explodes = entity instanceof Creeper || entity instanceof Projectile || entity instanceof WitherBoss;
+        boolean allowed = explodes ? DawnmineConfig.explosionsBreakBlocks() : DawnmineConfig.mobsBreakBlocks();
+        if (!allowed && isOwnedMinePosition(level, entity.blockPosition())) {
             event.setCanGrief(false);
         }
     }
@@ -208,7 +265,9 @@ public final class MineProtectionEvents {
     @SubscribeEvent
     public void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
-        event.getAffectedBlocks().removeIf(pos -> isOwnedMinePosition(level, pos));
+        boolean breaks = DawnmineConfig.explosionsBreakBlocks();
+        event.getAffectedBlocks().removeIf(pos -> isOwnedMinePosition(level, pos)
+                && (!breaks || isProtected(level, pos)));
     }
 
     @SubscribeEvent
@@ -217,19 +276,23 @@ public final class MineProtectionEvents {
         var resolver = event.getStructureHelper();
         if (resolver == null || !resolver.resolve()) return;
         List<BlockPos> affected = new ArrayList<>(resolver.getToPush());
+        resolver.getToPush().forEach(pos -> affected.add(pos.relative(resolver.getPushDirection())));
         affected.addAll(resolver.getToDestroy());
-        if (isOwnedMinePosition(level, event.getPos())
-                || isOwnedMinePosition(level, event.getFaceOffsetPos())
-                || affected.stream().anyMatch(pos -> isOwnedMinePosition(level, pos))) {
+        affected.add(event.getPos());
+        affected.add(event.getFaceOffsetPos());
+        boolean pistonsAllowed = BlockList.contains(DawnmineConfig.placeableBlocks(), level.getBlockState(event.getPos()));
+        if (affected.stream().anyMatch(pos -> isOwnedMinePosition(level, pos)
+                && (!pistonsAllowed || isProtected(level, pos)))) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public void onFluidPlace(FluidPlaceBlockEvent event) {
-        if (event.getLevel() instanceof ServerLevel level
-                && (isOwnedMinePosition(level, event.getPos())
-                || isOwnedMinePosition(level, event.getLiquidPos()))) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        boolean allowed = DawnmineConfig.allowHazardItems();
+        if (java.util.stream.Stream.of(event.getPos(), event.getLiquidPos())
+                .anyMatch(pos -> isOwnedMinePosition(level, pos) && (!allowed || isProtected(level, pos)))) {
             event.setCanceled(true);
         }
     }
@@ -245,9 +308,7 @@ public final class MineProtectionEvents {
         if (CombatPolicy.shouldBlock(kind(attacker), kind(target), context)) {
             event.setCanceled(true);
             sendDenial(attacker, Action.PLAYER_COMBAT,
-                    context.attackerInMine() || context.targetInMine()
-                            ? "Player combat is disabled in the Dawnmine."
-                            : "Combat is disabled in the safe zone and across its boundary.");
+                    combatDenial(target, context));
         }
     }
 
@@ -266,10 +327,18 @@ public final class MineProtectionEvents {
             event.setCanceled(true);
             if (attacker instanceof Player player) {
                 sendDenial(player, Action.PLAYER_COMBAT,
-                        context.attackerInMine() || context.targetInMine()
-                                ? "Player combat is disabled in the Dawnmine."
-                                : "Combat is disabled in the safe zone and across its boundary.");
+                        combatDenial(target, context));
             }
+        }
+    }
+
+    /** Remembers real hits between players, for {@link TravelLock}. */
+    @SubscribeEvent
+    public void onDamageDealt(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof ServerPlayer target && isMineWorld(target.level())
+                && classifySource(sourceEntities(event.getSource())) instanceof ServerPlayer attacker
+                && attacker != target) {
+            TravelLock.hit(attacker, target);
         }
     }
 
@@ -299,9 +368,7 @@ public final class MineProtectionEvents {
             event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
             if (attacker instanceof Player player) {
                 sendDenial(player, Action.PLAYER_COMBAT,
-                        context.attackerInMine() || context.targetInMine()
-                                ? "Player combat is disabled in the Dawnmine."
-                                : "Combat is disabled in the safe zone and across its boundary.");
+                        combatDenial(target, context));
             }
         }
     }
@@ -326,9 +393,7 @@ public final class MineProtectionEvents {
             event.setCanceled(true);
             if (attacker instanceof Player player) {
                 sendDenial(player, Action.PLAYER_COMBAT,
-                        context.attackerInMine() || context.targetInMine()
-                                ? "Player combat is disabled in the Dawnmine."
-                                : "Combat is disabled in the safe zone and across its boundary.");
+                        combatDenial(target, context));
             }
         }
     }
@@ -423,7 +488,29 @@ public final class MineProtectionEvents {
                 .filter(entity -> entity.level() == level)
                 .anyMatch(entity -> data.isInSafeZone(level, entity.blockPosition()));
         boolean targetInSafeZone = data.isInSafeZone(level, target.blockPosition());
-        return new CombatPolicy.Context(attackerInMine, targetInMine, attackerInSafeZone, targetInSafeZone);
+        PvpRule rule = DawnmineConfig.pvp();
+        boolean pvpAllowed = java.util.stream.Stream.concat(attackerEntities.stream(), java.util.stream.Stream.of(target))
+                .filter(entity -> entity.level() == level)
+                .allMatch(entity -> rule.allowsAt(entity.getBlockY()));
+        return new CombatPolicy.Context(attackerInMine, targetInMine, attackerInSafeZone, targetInSafeZone, pvpAllowed);
+    }
+
+    private static String combatDenial(Entity target, CombatPolicy.Context context) {
+        if (kind(target) == CombatPolicy.CombatantKind.PLAYER && !context.pvpAllowed()
+                && (context.attackerInMine() || context.targetInMine())) {
+            PvpRule rule = DawnmineConfig.pvp();
+            return rule.equals(PvpRule.OFF) ? "Player combat is disabled in the Dawnmine."
+                    : "Players can fight each other only in these layers: " + rule.layerNames() + ".";
+        }
+        return "Combat is disabled in the safe zone and across its boundary.";
+    }
+
+    /** The hub, and every checkpoint pad of the run whether somebody has found it or not. */
+    private static boolean isProtected(ServerLevel level, BlockPos pos) {
+        MineManager manager = MineManager.get(level.getServer());
+        if (manager.data().isInSafeZone(level, pos)) return true;
+        CheckpointSites pads = manager.plannedCheckpoints();
+        return pads != null && pads.padAt(pos.getX(), pos.getY(), pos.getZ()) != null;
     }
 
     private static CombatPolicy.CombatantKind kind(Entity entity) {

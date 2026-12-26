@@ -18,6 +18,14 @@ class CombatPolicyTest {
     }
 
     @Test
+    void allowedPvpStillStopsAtSafeZones() {
+        assertFalse(blocked(PLAYER, PLAYER, new CombatPolicy.Context(true, true, false, false, true)));
+        assertTrue(blocked(PLAYER, PLAYER, new CombatPolicy.Context(true, true, true, false, true)));
+        assertTrue(blocked(PLAYER, PLAYER, new CombatPolicy.Context(true, true, false, true, true)));
+        assertTrue(blocked(PLAYER, HOSTILE, new CombatPolicy.Context(true, true, false, true, true)));
+    }
+
+    @Test
     void safeZoneBlocksPlayerToHostileCombatAcrossBothBoundariesAndDirections() {
         CombatPolicy.Context attackerInside = new CombatPolicy.Context(false, false, true, false);
         CombatPolicy.Context targetInside = new CombatPolicy.Context(false, false, false, true);

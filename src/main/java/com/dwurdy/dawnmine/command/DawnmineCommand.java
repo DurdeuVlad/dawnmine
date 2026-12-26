@@ -43,6 +43,22 @@ public final class DawnmineCommand {
 
     private static final SuggestionProvider<CommandSourceStack> CONFIG_KEYS =
             (context, builder) -> SharedSuggestionProvider.suggest(ConfigKeys.names(), builder);
+    private static final SuggestionProvider<CommandSourceStack> CONFIG_LISTS =
+            (context, builder) -> SharedSuggestionProvider.suggest(ConfigKeys.listNames(), builder);
+    /** The entries a list holds now. The argument is a rest-of-line one, so ids are matched as plain text. */
+    private static final SuggestionProvider<CommandSourceStack> CONFIG_ENTRIES = (context, builder) -> {
+        if (ConfigKeys.find(StringArgumentType.getString(context, "key")).orElse(null) instanceof ConfigKeys.ListKey list) {
+            list.entries().stream().filter(entry -> entry.contains(builder.getRemaining())).forEach(builder::suggest);
+        }
+        return builder.buildFuture();
+    };
+    private static final SuggestionProvider<CommandSourceStack> CONFIG_VALUES = (context, builder) -> {
+        ConfigKeys.find(StringArgumentType.getString(context, "key")).ifPresent(key -> java.util.stream.Stream
+                .of(key.get(), key.example, key.defaultValue()).distinct()
+                .filter(value -> !value.startsWith("(") && value.startsWith(builder.getRemaining()))
+                .forEach(builder::suggest));
+        return builder.buildFuture();
+    };
     private static final SuggestionProvider<CommandSourceStack> CHECKPOINT_IDS =
             (context, builder) -> SharedSuggestionProvider.suggest(MineManager
                     .get(context.getSource().getServer()).data().checkpointStations().stream()
@@ -74,7 +90,7 @@ public final class DawnmineCommand {
 
         root.then(literal("help").executes(ctx -> help(ctx.getSource())));
         root.then(literal("status").executes(ctx -> status(ctx.getSource())));
-        root.then(literal("rewards").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("rewards").requires(Permissions::isAdmin)
                 .executes(ctx -> rewardStatus(ctx.getSource())));
         root.then(literal("enter").executes(ctx -> enter(ctx)));
         root.then(literal("leave").executes(ctx -> leave(ctx)));
@@ -103,7 +119,7 @@ public final class DawnmineCommand {
                 .then(literal("validate").executes(ctx -> validate(ctx.getSource())))
                 .then(literal("initialize").executes(ctx -> initialize(ctx.getSource()))));
 
-        root.then(literal("config").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("config").requires(Permissions::isAdmin)
                 .executes(ctx -> configGetAll(ctx.getSource()))
                 .then(literal("get")
                         .executes(ctx -> configGetAll(ctx.getSource()))
@@ -115,9 +131,33 @@ public final class DawnmineCommand {
                         .then(argument("key", StringArgumentType.word())
                                 .suggests(CONFIG_KEYS)
                                 .then(argument("value", StringArgumentType.greedyString())
+                                        .suggests(CONFIG_VALUES)
                                         .executes(ctx -> configSet(ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "key"),
                                                 StringArgumentType.getString(ctx, "value"))))))
+                .then(literal("reset")
+                        .then(argument("key", StringArgumentType.word())
+                                .suggests(CONFIG_KEYS)
+                                .executes(ctx -> configChange(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "key"), key -> {
+                                            key.reset();
+                                            return java.util.Optional.empty();
+                                        }))))
+                .then(literal("add")
+                        .then(argument("key", StringArgumentType.word())
+                                .suggests(CONFIG_LISTS)
+                                .then(argument("entry", StringArgumentType.greedyString())
+                                        .executes(ctx -> configList(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "key"),
+                                                StringArgumentType.getString(ctx, "entry"), true)))))
+                .then(literal("remove")
+                        .then(argument("key", StringArgumentType.word())
+                                .suggests(CONFIG_LISTS)
+                                .then(argument("entry", StringArgumentType.greedyString())
+                                        .suggests(CONFIG_ENTRIES)
+                                        .executes(ctx -> configList(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "key"),
+                                                StringArgumentType.getString(ctx, "entry"), false)))))
                 .then(oreOverrideCommand())
                 .then(densityOverrideCommand())
                 .then(mobsOverrideCommand())
@@ -134,7 +174,7 @@ public final class DawnmineCommand {
                 .then(literal("check").executes(ctx -> recoverCheck(ctx.getSource())))
                 .then(literal("repair").executes(ctx -> recoverRepair(ctx.getSource()))));
 
-        root.then(literal("encounters").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("encounters").requires(Permissions::isAdmin)
                 .then(literal("status").executes(ctx -> {
                     MineMessages.tellLines(ctx.getSource(),
                             com.dwurdy.dawnmine.encounter.MineEncounterManager.statusLines(ctx.getSource().getServer()));
@@ -156,10 +196,10 @@ public final class DawnmineCommand {
                                                     return n;
                                                 }))))));
 
-        root.then(literal("census").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("census").requires(Permissions::isAdmin)
                 .executes(ctx -> census(ctx.getSource())));
 
-        root.then(literal("reset").requires(src -> src.hasPermission(ADMIN_LEVEL))
+        root.then(literal("reset").requires(Permissions::isAdmin)
                 .executes(ctx -> resetStatus(ctx.getSource()))
                 .then(literal("status").executes(ctx -> resetStatus(ctx.getSource())))
                 .then(literal("now").executes(ctx -> resetNow(ctx.getSource())))
@@ -175,30 +215,30 @@ public final class DawnmineCommand {
     /** Operators, and the host of a single-player world even without cheats: nobody else could open
      * the mine there, and setup and recovery give the player nothing. */
     public static boolean mayRunSetup(CommandSourceStack src) {
-        return src.hasPermission(ADMIN_LEVEL) || src.getEntity() instanceof ServerPlayer player
+        return Permissions.isAdmin(src) || src.getEntity() instanceof ServerPlayer player
                 && src.getServer().isSingleplayerOwner(player.getGameProfile());
     }
 
     private static int help(CommandSourceStack src) {
         List<String> lines = new ArrayList<>();
-        boolean admin = src.hasPermission(ADMIN_LEVEL);
+        boolean admin = Permissions.isAdmin(src);
         lines.add("=== Dawnmine ===");
-        lines.add("A shared daily mine for everyone on the server.");
+        lines.add("One mine shared by everyone on the server, new " + DawnmineConfig.resetDays().rhythm() + ".");
         lines.add("");
         lines.add("Player commands (everyone):");
         lines.add("  /dawnmine status - is the mine open, and where is the Foreman?");
-        lines.add("  /dawnmine enter - go into today's mine");
+        lines.add("  /dawnmine enter - go into the mine");
         if (MineManager.get(src.getServer()).teleporterLanding().isPresent()) {
             lines.add("    or right-click the entry lodestone on the surface");
         }
         lines.add("  /dawnmine leave - back to the surface with everything you carry");
         lines.add("  /dawnmine progression - which layer holds what, and the pickaxe it takes");
-        lines.add("  /dawnmine checkpoints - the nearest way down, and the checkpoints found today");
+        lines.add("  /dawnmine checkpoints - the nearest way down, and the checkpoints you can travel to");
         lines.add("  /dawnmine checkpoint <id> - travel to one of them");
         lines.add("  /dawnmine dispatch - open your private storage, the Foreman's Dispatch, in the hub or at a checkpoint");
         if (admin) {
             lines.add("");
-            lines.add("Staff commands (operator level " + ADMIN_LEVEL + "+):");
+            lines.add("Staff commands (operator level " + ADMIN_LEVEL + "+, or the permission dawnmine.admin):");
             lines.add("  /dawnmine status            - full run diagnostics");
             lines.add("  /dawnmine rewards           - show depth combat bonus rates and purposes");
             lines.add("  /dawnmine progression       - progression graph diagnostics");
@@ -208,7 +248,9 @@ public final class DawnmineCommand {
             lines.add("  /dawnmine teleporter bind <x> <y> <z> - link a nearby overworld lodestone");
             lines.add("  /dawnmine teleporter unbind - remove the link without changing world blocks");
             lines.add("  /dawnmine config get [key]  - show settings");
-            lines.add("  /dawnmine config set <key> <value> - change a setting");
+            lines.add("  /dawnmine config set <key> <value> - change a setting (pvp, building rules, size of the mine, ...)");
+            lines.add("  /dawnmine config reset <key> - put its default back");
+            lines.add("  /dawnmine config add|remove <key> <entry> - change one entry of a list");
             lines.add("  /dawnmine config ore <layer> list|set <block> weight <n>|set <block> veinsize <min> <max>|reset <block>");
             lines.add("  /dawnmine config density <layer> get|set <veinsPerCell>|reset");
             lines.add("  /dawnmine config mobs <layer> list|add <entity>|remove <entity>|reset");
@@ -217,7 +259,7 @@ public final class DawnmineCommand {
             lines.add("  /dawnmine config overrides show|save|reload  - the above overrides as a whole");
             lines.add("  /dawnmine recover check     - inspect saved state");
             lines.add("  /dawnmine recover repair    - fix a failed/partial setup");
-            lines.add("  /dawnmine reset status      - daily reset schedule and progress");
+            lines.add("  /dawnmine reset status      - reset schedule and progress");
             lines.add("  /dawnmine reset now         - run the reset cycle immediately");
             lines.add("  /dawnmine reset retry       - re-arm a halted reset");
             lines.add("");
@@ -236,7 +278,7 @@ public final class DawnmineCommand {
 
     private static int status(CommandSourceStack src) {
         MineManager manager = MineManager.get(src.getServer());
-        if (!src.hasPermission(ADMIN_LEVEL)) {
+        if (!Permissions.isAdmin(src)) {
             statusForPlayer(src, manager);
             return 1;
         }
@@ -267,8 +309,11 @@ public final class DawnmineCommand {
                                 + " segments, terrain " + manager.pregenPercent()
                                 + "% pregenerated; entry closed until both finish"));
         lines.add("Shared checkpoints: " + data.checkpointStations().size());
-        lines.add("Boundary shell: " + DawnmineConfig.mineRegionRadiusChunks()
-                + " chunks, generated before each chunk becomes available");
+        lines.add("Size of this run: " + data.radiusChunks() + " chunks from the middle to the bedrock wall");
+        if (!data.runId().isEmpty() && (data.radiusChunks() != DawnmineConfig.mineRegionRadiusChunks()
+                || !data.layout().equals(DawnmineConfig.layout()))) {
+            lines.add("The size or layout in the config has changed: the next run gets it.");
+        }
         OreCatalog.Completeness oreCatalog = manager.mineLevel() == null ? null
                 : OreCatalog.active().completeness(manager.mineLevel());
         lines.add("Ore catalog: " + (oreCatalog == null ? "not validated (mine dimension unavailable)"
@@ -293,7 +338,7 @@ public final class DawnmineCommand {
         lines.add("Entry: " + (data.status().entryAllowed() && !data.resetInProgress()
                 && manager.preparationComplete() ? "open" : "closed"));
         MineDailyReset reset = MineDailyReset.get(src.getServer());
-        lines.add("Daily reset: " + manager.effectiveResetDescription()
+        lines.add("Reset: " + manager.effectiveResetDescription()
                 + "  |  next: " + reset.nextResetDescription());
         lines.add("Reset progress: " + (data.resetInProgress()
                 ? data.resetPhase() + " '" + data.resetDue() + "' at column " + data.resetCursor()
@@ -327,7 +372,7 @@ public final class DawnmineCommand {
         for (net.minecraft.network.chat.Component line : MineGuide.lines()) {
             src.sendSystemMessage(line);
         }
-        if (src.hasPermission(ADMIN_LEVEL)) {
+        if (Permissions.isAdmin(src)) {
             List<String> lines = new ArrayList<>();
             lines.add("");
             lines.add("[staff] Progression data");
@@ -377,7 +422,7 @@ public final class DawnmineCommand {
             return 0;
         }
         List<MineRunData.CheckpointStation> stations = data.checkpointStations();
-        if (src.hasPermission(ADMIN_LEVEL)) {
+        if (Permissions.isAdmin(src)) {
             com.dwurdy.dawnmine.cave.CheckpointSites planned = MineManager.get(src.getServer()).plannedCheckpoints();
             if (planned != null) {
                 List<String> missing = new ArrayList<>();
@@ -399,13 +444,19 @@ public final class DawnmineCommand {
             String wayDown = MineManager.get(src.getServer()).wayDown(player.blockPosition());
             if (!wayDown.isEmpty()) MineMessages.tell(src, wayDown);
         }
+        if (!DawnmineConfig.checkpointTravel()) {
+            MineMessages.tell(src, "Travel to checkpoints by command is switched off on this server. Every staircase "
+                    + "down ends at one, with your private storage and a lodestone to the surface.");
+            return 1;
+        }
         if (stations.isEmpty()) {
             MineMessages.tell(src, "Nobody has reached a checkpoint yet this run. Every staircase down "
                     + "ends at one: a timber pad with a barrel and a lodestone. The first player to step on it "
                     + "opens it for everyone.");
             return 1;
         }
-        MineMessages.tell(src, "Shared checkpoints (found this run, open to everyone):");
+        MineMessages.tell(src, DawnmineConfig.allCheckpointsOpen() ? "Checkpoints, open to everyone:"
+                : "Shared checkpoints (found this run, open to everyone):");
         stations = stations.stream()
                 .sorted(java.util.Comparator.comparingInt(MineRunData.CheckpointStation::depth)
                         .thenComparing(MineRunData.CheckpointStation::id))
@@ -424,6 +475,15 @@ public final class DawnmineCommand {
             MineMessages.tell(src, "Only in-game players can travel to a checkpoint.");
             return 0;
         }
+        String locked = com.dwurdy.dawnmine.protection.TravelLock.reason(player);
+        if (!locked.isEmpty()) {
+            MineMessages.tell(src, locked);
+            return 0;
+        }
+        if (!Permissions.mayTravel(player)) {
+            MineMessages.tell(src, "You are not allowed to travel to checkpoints by command on this server.");
+            return 0;
+        }
         MineManager.CheckpointOutcome outcome = MineManager.get(src.getServer()).travelToCheckpoint(player, id);
         if (outcome.result() == MineManager.CheckpointResult.TRAVELED) {
             MineMessages.tell(src, outcome.detail());
@@ -437,7 +497,7 @@ public final class DawnmineCommand {
         RunStatus status = manager.data().status();
         if (status.entryAllowed() && !manager.data().resetInProgress()) {
             if (!manager.preparationComplete()) {
-                MineMessages.tell(src, "The Dawnmine is still being prepared for today's run - "
+                MineMessages.tell(src, "The Dawnmine is still being prepared for the next run - "
                         + manager.preparationPercent() + "% done."
                         + " It opens automatically when preparation finishes.");
                 return;
@@ -449,7 +509,7 @@ public final class DawnmineCommand {
                 MineMessages.tell(src, foreman);
             }
         } else if (status == RunStatus.RESETTING) {
-            MineMessages.tell(src, "The Dawnmine is resetting for a new day - "
+            MineMessages.tell(src, "The Dawnmine is resetting for a new run - "
                     + "a fresh run opens when the new caves are ready, and everyone is told.");
         } else {
             MineMessages.tell(src, "The Dawnmine isn't open right now. "
@@ -476,6 +536,10 @@ public final class DawnmineCommand {
             MineMessages.tell(src, "Only in-game players can enter the mine.");
             return 0;
         }
+        if (!Permissions.mayEnter(player)) {
+            MineMessages.tell(src, "You are not allowed to enter the mine on this server.");
+            return 0;
+        }
         MineManager.EnterOutcome outcome = MineManager.get(src.getServer()).enter(player);
         switch (outcome.result()) {
             case ENTERED -> {
@@ -487,13 +551,13 @@ public final class DawnmineCommand {
                     + outcome.detail() + ".");
             case ARRIVAL_UNSAFE -> {
                 MineMessages.tell(src, "The mine entrance isn't safe at the moment - please try again soon.");
-                MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL,
+                MineMessages.notifyAdmins(src.getServer(),
                         "Mine arrival pad failed its safety check for " + player.getGameProfile().getName()
                                 + "; run '/dawnmine recover repair'");
             }
             case FAILED -> {
                 MineMessages.tell(src, "Something went wrong entering the mine - staff have been notified.");
-                MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL,
+                MineMessages.notifyAdmins(src.getServer(),
                         "Enter teleport failed for " + player.getGameProfile().getName()
                                 + ": " + outcome.detail());
             }
@@ -508,6 +572,11 @@ public final class DawnmineCommand {
             MineMessages.tell(src, "Only in-game players can use this command.");
             return 0;
         }
+        String locked = com.dwurdy.dawnmine.protection.TravelLock.reason(player);
+        if (!locked.isEmpty()) {
+            MineMessages.tell(src, locked);
+            return 0;
+        }
         return switch (MineManager.get(src.getServer()).leave(player)) {
             case LEFT -> {
                 MineMessages.tell(src, "Welcome back to the surface! See you in the next run.");
@@ -519,7 +588,7 @@ public final class DawnmineCommand {
             }
             case FAILED -> {
                 MineMessages.tell(src, "Something went wrong leaving the mine - staff have been notified.");
-                MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL,
+                MineMessages.notifyAdmins(src.getServer(),
                         "Leave teleport failed for " + player.getGameProfile().getName()
                                 + "; they are still inside the mine (run "
                                 + MineManager.get(src.getServer()).data().runId() + ")");
@@ -589,7 +658,7 @@ public final class DawnmineCommand {
         if (binding == null) {
             MineMessages.tell(src, "teleporter: not bound (staff place a lodestone in the "
                     + "overworld, then run '/dawnmine teleporter bind <x> <y> <z>')");
-        } else if (src.hasPermission(ADMIN_LEVEL)) {
+        } else if (Permissions.isAdmin(src)) {
             MineMessages.tell(src, "teleporter: bound lodestone at "
                     + binding.lodestone().toShortString() + ", landing at "
                     + binding.safeLanding().toShortString());
@@ -774,20 +843,31 @@ public final class DawnmineCommand {
     private static int configGetAll(CommandSourceStack src) {
         List<String> lines = new ArrayList<>();
         lines.add("=== Dawnmine config (server) ===");
-        for (ConfigKeys.Key key : ConfigKeys.ALL) {
-            lines.add("  " + key.name + " = " + key.get()
-                    + "   (" + key.doc + "; applies " + key.timing.phrase + ")");
+        for (ConfigKeys.Group group : ConfigKeys.Group.values()) {
+            lines.add(group.title + ":");
+            for (ConfigKeys.Key key : ConfigKeys.ALL) {
+                if (key.group == group) {
+                    lines.add("  " + key.name + " = " + key.get()
+                            + (key.isDefault() ? "" : "   (default " + key.defaultValue() + ")"));
+                }
+            }
         }
-        lines.add("Change one with '/dawnmine config set <key> <value>'. Example: /dawnmine config set resetHour 6");
+        lines.add("'/dawnmine config get <key>' explains one, '/dawnmine config set <key> <value>' changes it,");
+        lines.add("'/dawnmine config reset <key>' puts the default back. Mobs, ores, difficulty and loot of each");
+        lines.add("layer: '/dawnmine config mobs|ore|density|difficulty|loot'.");
         MineMessages.tellLines(src, lines);
         return 1;
     }
 
     private static int configGet(CommandSourceStack src, String name) {
         return ConfigKeys.find(name).map(key -> {
-            MineMessages.tell(src, key.name + " = " + key.get());
+            MineMessages.tell(src, key.name + " = " + key.get()
+                    + (key.isDefault() ? " (the default)" : " (default " + key.defaultValue() + ")"));
             MineMessages.tell(src, "  " + key.doc + ". Valid: " + key.validRange
                     + ". Applies " + key.timing.phrase + ".");
+            MineMessages.tell(src, "  Example: /dawnmine config set " + key.name + " " + key.example
+                    + (key instanceof ConfigKeys.ListKey ? ". One entry: /dawnmine config add|remove " + key.name
+                            + " <entry>" : ""));
             return 1;
         }).orElseGet(() -> {
             MineMessages.tell(src, "Unknown setting '" + name + "'. Valid keys: " + String.join(", ", ConfigKeys.names()));
@@ -796,17 +876,32 @@ public final class DawnmineCommand {
     }
 
     private static int configSet(CommandSourceStack src, String name, String raw) {
+        return configChange(src, name, key -> key.set(raw));
+    }
+
+    private static int configList(CommandSourceStack src, String name, String entry, boolean add) {
+        return configChange(src, name, key -> !(key instanceof ConfigKeys.ListKey list)
+                ? java.util.Optional.of("it holds one value, not a list")
+                : add ? list.add(entry) : list.remove(entry));
+    }
+
+    private static int configChange(CommandSourceStack src, String name,
+            java.util.function.Function<ConfigKeys.Key, java.util.Optional<String>> change) {
         return ConfigKeys.find(name).map(key -> {
             String before = key.get();
-            return key.set(raw).map(error -> {
+            return change.apply(key).map(error -> {
                 MineMessages.tell(src, "Could not set " + key.name + ": " + error + ".");
                 MineMessages.tell(src, "Valid: " + key.validRange + ". Example: /dawnmine config set "
                         + key.name + " " + key.example);
                 return 0;
             }).orElseGet(() -> {
                 MineMessages.tell(src, key.name + " changed: " + before + " -> " + key.get()
-                        + " (applies " + key.timing.phrase + ", saved to the server config)");
-                MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL,
+                        + " (applies " + key.timing.phrase + "; saved to the server config)");
+                if (key.name.equals("pvp") && !key.get().equals("off") && !src.getServer().isPvpAllowed()) {
+                    MineMessages.tell(src, "Note: this server has pvp=false in server.properties, "
+                            + "so players still cannot fight anywhere.");
+                }
+                MineMessages.notifyAdmins(src.getServer(),
                         adminName(src) + " set dawnmine config " + key.name + "=" + key.get());
                 return 1;
             });
@@ -1123,7 +1218,7 @@ public final class DawnmineCommand {
     private static int overridesSave(CommandSourceStack src) {
         com.dwurdy.dawnmine.config.DawnmineOverrides.save(src.getServer());
         MineMessages.tell(src, "Overrides saved.");
-        MineMessages.notifyAdmins(src.getServer(), ADMIN_LEVEL, adminName(src) + " saved dawnmine config overrides");
+        MineMessages.notifyAdmins(src.getServer(), adminName(src) + " saved dawnmine config overrides");
         return 1;
     }
 

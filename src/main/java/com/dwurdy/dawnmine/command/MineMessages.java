@@ -52,13 +52,13 @@ public final class MineMessages {
     }
 
     /**
-     * Staff-only notice: all online players with the admin permission level
+     * Staff-only notice: all online players with the admin permission,
      * plus the server log. Console invokers already see their own output.
      */
-    public static void notifyAdmins(MinecraftServer server, int adminLevel, String message) {
+    public static void notifyAdmins(MinecraftServer server, String message) {
         Component component = Component.literal(message);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.hasPermissions(adminLevel)) {
+            if (Permissions.isAdmin(player)) {
                 player.sendSystemMessage(component);
             }
         }

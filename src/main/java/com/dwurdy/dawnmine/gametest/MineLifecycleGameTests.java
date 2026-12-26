@@ -289,7 +289,7 @@ public class MineLifecycleGameTests {
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void configValidationAndPersistence(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        int beforeInterval = DawnmineConfig.netherrackColumnIntervalValue().get();
+        int beforeInterval = DawnmineConfig.<Integer>value("netherrackColumnInterval").get();
         // unsafe Netherrack rates are rejected with bounds + example
         RecordingSource low = new RecordingSource();
         run(level, 2, "dawnmine config set netherrackColumnInterval 30", low);
@@ -299,7 +299,7 @@ public class MineLifecycleGameTests {
         run(level, 2, "dawnmine config set netherrackColumnInterval 70000", high);
         helper.assertTrue(joined(high).contains("outside the allowed range"),
                 "over-max interval accepted; got: " + joined(high));
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().get(), beforeInterval,
+        helper.assertValueEqual(DawnmineConfig.<Integer>value("netherrackColumnInterval").get(), beforeInterval,
                 "rejected value overwrote the stored value");
         // unknown keys rejected with the valid list
         RecordingSource unknown = new RecordingSource();
@@ -310,11 +310,11 @@ public class MineLifecycleGameTests {
         RecordingSource ok = new RecordingSource();
         run(level, 2, "dawnmine config set netherrackColumnInterval 512", ok);
         helper.assertTrue(joined(ok).contains("512"), "valid change not confirmed; got: " + joined(ok));
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().get(), 512,
+        helper.assertValueEqual(DawnmineConfig.<Integer>value("netherrackColumnInterval").get(), 512,
                 "config set did not persist to the config value");
         // restore the pre-test value for repeatability
-        DawnmineConfig.netherrackColumnIntervalValue().set(beforeInterval);
-        DawnmineConfig.netherrackColumnIntervalValue().save();
+        DawnmineConfig.<Integer>value("netherrackColumnInterval").set(beforeInterval);
+        DawnmineConfig.<Integer>value("netherrackColumnInterval").save();
         // invalid types rejected
         RecordingSource badBool = new RecordingSource();
         run(level, 2, "dawnmine config set netherrackEnabled maybe", badBool);
@@ -329,9 +329,9 @@ public class MineLifecycleGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void netherrackDefaultsOffAndBounded(GameTestHelper helper) {
-        helper.assertFalse(DawnmineConfig.netherrackEnabledValue().get(),
+        helper.assertFalse(DawnmineConfig.<Boolean>value("netherrackEnabled").get(),
                 "netherrack is enabled by default");
-        helper.assertValueEqual(DawnmineConfig.netherrackColumnIntervalValue().getDefault(),
+        helper.assertValueEqual(DawnmineConfig.<Integer>value("netherrackColumnInterval").getDefault(),
                 DawnmineConfig.NETHERRACK_INTERVAL_MIN,
                 "netherrack default interval is not the 256-column floor");
         helper.succeed();

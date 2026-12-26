@@ -1,5 +1,7 @@
 package com.dwurdy.dawnmine.run;
 
+import com.dwurdy.dawnmine.cave.MineLayout;
+import com.dwurdy.dawnmine.cave.SeedLayouts;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -54,6 +56,8 @@ public class MineRunData extends SavedData {
     static final int MAX_MINE_ENTITY_SOURCE_LENGTH = 128;
     static final int MAX_MINE_ENTITY_REGION_LENGTH = 64;
 
+    private static final int DEFAULT_RADIUS_CHUNKS = 64;
+
     private int schema = SCHEMA;
     private RunStatus status = RunStatus.UNINITIALIZED;
     private String runId = "";
@@ -67,6 +71,10 @@ public class MineRunData extends SavedData {
     private int boundMinChunkZ = 0;
     private int boundMaxChunkX = -1;
     private int boundMaxChunkZ = -1;
+    /** The shape this run was planned with, and the one of the run a reset is preparing. */
+    private volatile MineLayout layout = MineLayout.DEFAULT;
+    private volatile MineLayout pendingLayout = MineLayout.DEFAULT;
+    private volatile int pendingRadius = 0;
     private BlockPos mineArrival = null;
     private BlockPos surfaceExit = null;
     /** Number of generated frontier regions claimed so far; M2 advances this. */
@@ -186,6 +194,11 @@ public class MineRunData extends SavedData {
         tag.putLong("runSequence", runSequence);
         tag.putLong("seed", seed);
         tag.putLong("pendingSeed", pendingSeed);
+        tag.putString("layout", layout.save());
+        if (pendingSeed != 0) {
+            tag.putString("pendingLayout", pendingLayout.save());
+            tag.putInt("pendingRadius", pendingRadius);
+        }
         tag.putString("dayId", dayId);
         tag.putString("lastError", lastError);
         tag.putIntArray("bounds", new int[] {boundMinChunkX, boundMinChunkZ, boundMaxChunkX, boundMaxChunkZ});
@@ -313,6 +326,7 @@ public class MineRunData extends SavedData {
         status = restored.status;
         runId = restored.runId;
         runSequence = restored.runSequence;
+        layout = restored.layout;
         seed = restored.seed;
         dayId = restored.dayId;
         lastError = restored.lastError;
@@ -394,6 +408,14 @@ public class MineRunData extends SavedData {
             data.boundMinChunkZ = bounds[1];
             data.boundMaxChunkX = bounds[2];
             data.boundMaxChunkZ = bounds[3];
+        }
+        // Runs from before 1.1.0 have no layout: they were all planned with the default one.
+        data.layout = MineLayout.parse(tag.getString("layout"));
+        SeedLayouts.use(data.seed, data.layout);
+        if (data.pendingSeed != 0) {
+            data.pendingLayout = MineLayout.parse(tag.getString("pendingLayout"));
+            data.pendingRadius = tag.contains("pendingRadius") ? tag.getInt("pendingRadius") : data.radiusChunks();
+            SeedLayouts.use(data.pendingSeed, data.pendingLayout);
         }
         int[] arrival = tag.getIntArray("arrival");
         if (arrival.length == 3) {
@@ -841,7 +863,25 @@ public class MineRunData extends SavedData {
     /** The seed reserved for the next run while a reset is cleaning; the
      * generator uses it so cleanup restores the incoming run's terrain. */
     public long pendingSeed() { return pendingSeed; }
-    void armPendingSeed(long value) { this.pendingSeed = value; setDirty(); }
+    /** Reserves the seed, shape and size of the next run. The seed is written last: it is what tells
+     * the threads that generate chunks to look at the other two. */
+    void armPendingRun(long seed, MineLayout layout, int radiusChunks) {
+        SeedLayouts.use(seed, layout);
+        this.pendingLayout = layout;
+        this.pendingRadius = radiusChunks;
+        this.pendingSeed = seed;
+        setDirty();
+    }
+    public MineLayout layout() { return layout; }
+    /** Half the width of this run's mine in chunks; it stays when the setting changes. */
+    public int radiusChunks() {
+        return boundMaxChunkX > 0 ? boundMaxChunkX + 1 : DEFAULT_RADIUS_CHUNKS;
+    }
+    /** Half the width of the mine that chunks are generated for now: the next run's while a reset
+     * cleans up, otherwise this run's; 0 when there is no run. */
+    public int generatedRadiusChunks() {
+        return pendingSeed != 0 ? pendingRadius : boundMaxChunkX > 0 ? boundMaxChunkX + 1 : 0;
+    }
     /** The seed the next beginNewRun will record; single source for the
      * run-seed formula shared by reset arming and run creation. */
     public long computeNextSeed(long worldSeed) {
@@ -924,7 +964,20 @@ public class MineRunData extends SavedData {
         return true;
     }
 
+    /** A run with the default layout; its bounds are set by the caller. */
     void beginNewRun(String runId, long sequence, long seed, String dayId) {
+        beginNewRun(runId, sequence, seed, dayId, MineLayout.DEFAULT, 0);
+    }
+
+    /** Starts a run of this shape and size, or the one a reset has reserved with {@link #armPendingRun}. */
+    void beginNewRun(String runId, long sequence, long seed, String dayId, MineLayout layout, int radiusChunks) {
+        boolean reserved = pendingSeed != 0;
+        this.layout = reserved ? pendingLayout : layout;
+        SeedLayouts.use(reserved ? pendingSeed : seed, this.layout);
+        int radius = reserved ? pendingRadius : radiusChunks;
+        if (radius > 0) {
+            setBounds(-radius, -radius, radius - 1, radius - 1);
+        }
         this.runId = runId;
         this.runSequence = sequence;
         this.seed = pendingSeed != 0 ? pendingSeed : seed;

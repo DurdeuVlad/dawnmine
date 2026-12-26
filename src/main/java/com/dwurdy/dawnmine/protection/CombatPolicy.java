@@ -10,19 +10,28 @@ public final class CombatPolicy {
         OTHER
     }
 
-    /** Location membership for each end of an attempted interaction. */
+    /** Location membership for each end of an attempted interaction, and whether the server's PvP rule
+     * lets players fight where both of them stand. */
     public record Context(boolean attackerInMine, boolean targetInMine,
-                          boolean attackerInSafeZone, boolean targetInSafeZone) { }
+                          boolean attackerInSafeZone, boolean targetInSafeZone, boolean pvpAllowed) {
+        /** With the default rule: no PvP in the mine. */
+        public Context(boolean attackerInMine, boolean targetInMine,
+                       boolean attackerInSafeZone, boolean targetInSafeZone) {
+            this(attackerInMine, targetInMine, attackerInSafeZone, targetInSafeZone, false);
+        }
+    }
 
     /**
      * Returns whether a damage/effect interaction should be denied.
-     * PvP is blocked anywhere in the active mine. Player/hostile interactions
+     * PvP is blocked in the active mine unless the server allows it there, and always when either
+     * player is in a safe zone of the mine. Player/hostile interactions
      * are blocked whenever either endpoint is inside a registered safe zone,
      * preventing attacks into or out of the zone.
      */
     public static boolean shouldBlock(CombatantKind attacker, CombatantKind target, Context context) {
         if (attacker == CombatantKind.PLAYER && target == CombatantKind.PLAYER) {
-            return context.attackerInMine() || context.targetInMine();
+            return (context.attackerInMine() || context.targetInMine())
+                    && (!context.pvpAllowed() || context.attackerInSafeZone() || context.targetInSafeZone());
         }
         boolean playerHostile = (attacker == CombatantKind.PLAYER && target == CombatantKind.HOSTILE)
                 || (attacker == CombatantKind.HOSTILE && target == CombatantKind.PLAYER);

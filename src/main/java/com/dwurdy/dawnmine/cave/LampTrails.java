@@ -33,6 +33,9 @@ public final class LampTrails {
 
     public static LampTrails plan(CaveStack stack, Landmarks landmarks, LootSites loot, CheckpointSites checkpoints) {
         LampTrails out = new LampTrails();
+        if (!stack.layout().lampTrails()) {
+            return out;
+        }
         CaveSheet sheet = stack.sheet(0);
         int gateX = 0;
         while (gateX <= sheet.maxX() && !sheet.isOpen(gateX, 0)) {

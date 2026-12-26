@@ -30,6 +30,23 @@ public final class ResetSchedule {
                 : today;
     }
 
+    /** {@link #lastOccurrence(ZonedDateTime, int, int)} on the chosen weekdays; null when there are none. */
+    public static ZonedDateTime lastOccurrence(ZonedDateTime now, int hour, int minute, ResetDays days) {
+        if (days.isNever()) return null;
+        ZonedDateTime at = lastOccurrence(now, hour, minute);
+        LocalDate date = at.toLocalDate();
+        while (!days.includes(date.getDayOfWeek())) date = date.minusDays(1);
+        return ZonedDateTime.of(date, LocalTime.of(hour, minute), now.getZone());
+    }
+
+    /** {@link #nextOccurrence(ZonedDateTime, int, int)} on the chosen weekdays; null when there are none. */
+    public static ZonedDateTime nextOccurrence(ZonedDateTime now, int hour, int minute, ResetDays days) {
+        if (days.isNever()) return null;
+        LocalDate date = nextOccurrence(now, hour, minute).toLocalDate();
+        while (!days.includes(date.getDayOfWeek())) date = date.plusDays(1);
+        return ZonedDateTime.of(date, LocalTime.of(hour, minute), now.getZone());
+    }
+
     /** The next scheduled reset instant strictly after {@code now}. */
     public static ZonedDateTime nextOccurrence(ZonedDateTime now, int hour, int minute) {
         LocalTime time = LocalTime.of(hour, minute);
@@ -42,6 +59,12 @@ public final class ResetSchedule {
     /** Stable identity of a schedule, e.g. "06:00@Etc/UTC". */
     public static String signature(int hour, int minute, java.time.ZoneId zone) {
         return String.format(java.util.Locale.ROOT, "%02d:%02d@%s", hour, minute, zone.getId());
+    }
+
+    /** {@link #signature(int, int, java.time.ZoneId)}, with the weekdays in front when it is not every day. */
+    public static String signature(int hour, int minute, java.time.ZoneId zone, ResetDays days) {
+        String daily = signature(hour, minute, zone);
+        return days.equals(ResetDays.EVERY) ? daily : days + " " + daily;
     }
 
     /** Stable dedupe key for one scheduled occurrence: its local wall time.

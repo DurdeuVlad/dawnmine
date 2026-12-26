@@ -1,6 +1,10 @@
 package com.dwurdy.dawnmine.config;
 
-import com.dwurdy.dawnmine.Dawnmine;
+import com.dwurdy.dawnmine.cave.MineLayout;
+import com.dwurdy.dawnmine.protection.BlockList;
+import com.dwurdy.dawnmine.protection.PvpRule;
+import com.dwurdy.dawnmine.run.ResetDays;
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,8 +13,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /**
  * Authoritative NeoForge SERVER configuration for Dawnmine.
  *
- * <p>Values are stored in {@code <world>/serverconfig/dawnmine-server.toml}
- * on the dedicated server. Every key is also writable in game through
+ * <p>Values are stored in {@code config/dawnmine-server.toml}; a copy in
+ * {@code <world>/serverconfig/} wins for that world. Every key is also writable in game through
  * {@code /dawnmine config set}, which applies the same bounds.
  */
 public final class DawnmineConfig {
@@ -22,13 +26,20 @@ public final class DawnmineConfig {
     public static final int NETHERRACK_CLUSTER_MAX_BLOCKS = 3;
 
     /** Bounds for the active mine region, in 16x16 chunk columns. */
-    public static final int REGION_RADIUS_MIN = 64; // the cave stack is designed and tested for 64..96 chunks
+    public static final int REGION_RADIUS_MIN = 48; // below this the staircases no longer fit around the hub
     public static final int REGION_RADIUS_MAX = 96; // the cave layer planner is sized for up to 96 chunks
 
     /** Bounds for advance reset warnings, in minutes before the reset. */
     public static final int RESET_WARNING_MIN_MINUTES = 1;
     public static final int RESET_WARNING_MAX_MINUTES = 720;
     public static final int RESET_WARNING_MAX_COUNT = 8;
+
+    /** The most health Minecraft lets any mob have. */
+    public static final int FOREMAN_HEALTH_LIMIT = 1024;
+    public static final List<String> MOB_DROPS_VALUES = List.of("normal", "ore", "both");
+    public static final List<String> CHECKPOINT_TRAVEL_VALUES = List.of("discovered", "all", "off");
+    public static final List<String> DEFAULT_PLACEABLE =
+            List.of("minecraft:torch", "minecraft:soul_torch", "minecraft:ladder");
 
     private static final ModConfigSpec.ConfigValue<Integer> RESET_HOUR;
     private static final ModConfigSpec.ConfigValue<Integer> RESET_MINUTE;
@@ -44,6 +55,29 @@ public final class DawnmineConfig {
     private static final ModConfigSpec.ConfigValue<Boolean> FOREMAN_BOSS;
     private static final ModConfigSpec.ConfigValue<Boolean> ORE_DISCOVERY;
     private static final ModConfigSpec.ConfigValue<List<? extends String>> ORE_DISCOVERY_EXCLUDED;
+
+    private static final ModConfigSpec.ConfigValue<String> PVP;
+    private static final ModConfigSpec.ConfigValue<Integer> PVP_TRAVEL_LOCK_SECONDS;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> BREAKABLE_BLOCKS;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> PLACEABLE_BLOCKS;
+    private static final ModConfigSpec.ConfigValue<Boolean> ALLOW_HAZARD_ITEMS;
+    private static final ModConfigSpec.ConfigValue<Boolean> EXPLOSIONS_BREAK_BLOCKS;
+    private static final ModConfigSpec.ConfigValue<Boolean> MOBS_BREAK_BLOCKS;
+    private static final ModConfigSpec.ConfigValue<String> MOB_DROPS;
+    private static final ModConfigSpec.ConfigValue<String> CHECKPOINT_TRAVEL;
+    private static final ModConfigSpec.ConfigValue<Integer> DISPATCH_ROWS;
+    private static final ModConfigSpec.ConfigValue<String> RESET_DAYS;
+    private static final ModConfigSpec.ConfigValue<Integer> FOREMAN_HEALTH;
+    private static final ModConfigSpec.ConfigValue<Integer> FOREMAN_HEALTH_PER_PLAYER;
+    private static final ModConfigSpec.ConfigValue<Integer> FOREMAN_MAX_HEALTH;
+    private static final ModConfigSpec.ConfigValue<Integer> FOREMAN_DAMAGE_PERCENT;
+    private static final ModConfigSpec.ConfigValue<Integer> FOREMAN_CREW;
+    private static final ModConfigSpec.ConfigValue<Integer> STAIRCASES_PER_LAYER;
+    private static final ModConfigSpec.ConfigValue<Integer> CAVE_PERCENT;
+    private static final ModConfigSpec.ConfigValue<Integer> LANDMARK_PERCENT;
+    private static final ModConfigSpec.ConfigValue<Integer> CRATE_PERCENT;
+    private static final ModConfigSpec.ConfigValue<Integer> PATROL_PERCENT;
+    private static final ModConfigSpec.ConfigValue<Boolean> LAMP_TRAILS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -73,6 +107,12 @@ public final class DawnmineConfig {
 
         RESET_MINUTE = builder.comment("Local minute (0-59) of the daily reset, combined with resetHour.")
                 .defineInRange("resetMinute", 0, 0, 59);
+
+        RESET_DAYS = builder.comment(
+                        "The days the mine resets on: \"every\", a list of weekdays such as \"saturday\" or",
+                        "\"monday,thursday\", or \"never\". Default \"every\". '/dawnmine reset status' shows the next",
+                        "one, '/dawnmine reset now' starts one at any time.")
+                .define("resetDays", "every", o -> o instanceof String s && ResetDays.parse(s).isPresent());
 
         RESET_TIME_ZONE = builder.comment(
                         "IANA time zone used for the daily reset clock, for example 'Europe/Bucharest'.",
@@ -111,12 +151,8 @@ public final class DawnmineConfig {
                         "Radius, in 16x16 chunk columns, of the active mine region centred on",
                         "the arrival point of the mine dimension. Range "
                                 + REGION_RADIUS_MIN + "-" + REGION_RADIUS_MAX + ".",
-                        "Must match shell_radius_chunks in data/dawnmine/dimension/mine.json.",
-                        "A mismatch fails mine setup closed; changing the radius after chunks exist",
-                        "requires a fresh mine dimension so an old shell cannot remain inside it.",
-                        "Recorded as the cleanup ownership boundary for mine generation.",
-                        "Changes apply when the next run is initialized; they never resize",
-                        "the currently active run.")
+                        "A mine of 96 has 2.3 times the ground of the normal 64 and takes that much longer to",
+                        "build; one of 48 has about half. Changes show in the next run.")
                 .defineInRange("mineRegionRadiusChunks", 64, REGION_RADIUS_MIN, REGION_RADIUS_MAX);
 
         FOREMAN_BOSS = builder.comment(
@@ -137,7 +173,7 @@ public final class DawnmineConfig {
                         "To place single ores yourself, ship a data pack with",
                         "data/<any>/ore_catalog/<any>.json in the format of dawnmine's own file.")
                 .defineListAllowEmpty("oreDiscoveryExcluded", List.of(), () -> "modid:block",
-                        o -> o instanceof String s && s.matches("[a-z0-9_.\\-]+:([a-z0-9_/\\-.]+|\\*)"));
+                        DawnmineConfig::isExcludedOre);
 
         STRUCTURE_SITES = builder.comment(
                         "Optional structure integration: 'modid:structure_id=N' entries",
@@ -149,21 +185,193 @@ public final class DawnmineConfig {
                         "open onto a cave, and keep clear of the hub, staircases,",
                         "checkpoint pads, landmarks, loot spots, safe zones and other",
                         "placed structures. Changes apply from the next run.")
-                .defineList("structureSites",
+                .defineListAllowEmpty("structureSites",
                         List.of("minecraft:mineshaft=5",
                                 "valhelsia_structures:deep_spawner_room=2",
                                 "valhelsia_structures:spawner_room=1",
                                 "betterdungeons:skeleton_dungeon=1",
                                 "betterdungeons:small_dungeon=2"),
                         () -> "minecraft:mineshaft=1",
-                        o -> o instanceof String s
-                                && s.matches("[a-z0-9_.\\-]+:[a-z0-9_/\\-.]+=[0-9]+"));
+                        DawnmineConfig::isStructureSite);
+
+        builder.pop();
+
+        builder.comment(
+                        "Rules inside the mine. All of them apply immediately. The hub and the checkpoints",
+                        "stay safe zones whatever is set here: no fights and no building there.")
+                .push("rules");
+
+        PVP = builder.comment(
+                        "Where players may fight each other: \"off\", \"all\", or a list of layers out of",
+                        "upper, middle, chaos and nether, for example \"chaos,nether\". Default \"off\".",
+                        "'pvp=false' in server.properties still switches it off everywhere.")
+                .define("pvp", "off", o -> o instanceof String s && PvpRule.parse(s).isPresent());
+
+        PVP_TRAVEL_LOCK_SECONDS = builder.comment(
+                        "After a hit between players, how many seconds both cannot use '/dawnmine leave' or",
+                        "'/dawnmine checkpoint' to get away. The lodestones in safe zones always work. 0 = no lock.",
+                        "Only matters where pvp is on.")
+                .defineInRange("pvpTravelLockSeconds", 10, 0, 300);
+
+        BREAKABLE_BLOCKS = builder.comment(
+                        "Blocks players may break besides the mine's ores, which can always be mined:",
+                        "\"modid:block\", \"#modid:tag\", or \"*\" for every block. Everything is rebuilt at the reset.")
+                .defineListAllowEmpty("breakableBlocks", List.of(), () -> "minecraft:cobweb", BlockList::isEntry);
+
+        PLACEABLE_BLOCKS = builder.comment(
+                        "Blocks players may place: \"modid:block\", \"#modid:tag\", or \"*\" for every block.",
+                        "Add them to breakableBlocks too if players should be able to take them back.")
+                .defineListAllowEmpty("placeableBlocks", DEFAULT_PLACEABLE, () -> "minecraft:scaffolding",
+                        BlockList::isEntry);
+
+        ALLOW_HAZARD_ITEMS = builder.comment(
+                        "Let players use buckets, flint and steel, fire charges, minecarts, end crystals and",
+                        "spawn eggs on the blocks of the mine. Default false.")
+                .define("allowHazardItems", false);
+
+        EXPLOSIONS_BREAK_BLOCKS = builder.comment(
+                        "Let explosions (creepers, TNT) break blocks outside the safe zones. Default false.")
+                .define("explosionsBreakBlocks", false);
+
+        MOBS_BREAK_BLOCKS = builder.comment(
+                        "Let mobs change blocks in other ways, as endermen and ravagers do, and pick up items.",
+                        "Default false.")
+                .define("mobsBreakBlocks", false);
+
+        MOB_DROPS = builder.comment(
+                        "What the mine's mobs drop: \"normal\" (what they drop anywhere), \"ore\" (ore of their layer",
+                        "instead, more from higher levels) or \"both\". Default \"normal\".")
+                .define("mobDrops", "normal", o -> o instanceof String s && MOB_DROPS_VALUES.contains(s));
+
+        CHECKPOINT_TRAVEL = builder.comment(
+                        "Travel with '/dawnmine checkpoint': \"discovered\" (once somebody stood on it in this run),",
+                        "\"all\" (every checkpoint from the start) or \"off\". Default \"discovered\".",
+                        "Checkpoints opened by \"all\" stay open until the next run.")
+                .define("checkpointTravel", "discovered",
+                        o -> o instanceof String s && CHECKPOINT_TRAVEL_VALUES.contains(s));
+
+        DISPATCH_ROWS = builder.comment(
+                        "Rows of nine slots in everyone's private storage, the Foreman's Dispatch. Things in rows",
+                        "that are switched off are kept and come back with the rows.")
+                .defineInRange("dispatchRows", 6, 1, 6);
+
+        builder.pop();
+
+        builder.comment("How strong the Foreman is. Applies from his next fight; lifecycle.foremanBoss switches him off.")
+                .push("foreman");
+
+        FOREMAN_HEALTH = builder.comment("Health against one player (2 = one heart).")
+                .defineInRange("foremanHealth", 300, 20, FOREMAN_HEALTH_LIMIT);
+
+        FOREMAN_HEALTH_PER_PLAYER = builder.comment("Health he gains for every further player in the fight.")
+                .defineInRange("foremanHealthPerPlayer", 150, 0, FOREMAN_HEALTH_LIMIT);
+
+        FOREMAN_MAX_HEALTH = builder.comment(
+                        "The most health he can have. Minecraft itself allows no mob more than "
+                                + FOREMAN_HEALTH_LIMIT + ".")
+                .defineInRange("foremanMaxHealth", 1000, 20, FOREMAN_HEALTH_LIMIT);
+
+        FOREMAN_DAMAGE_PERCENT = builder.comment("Damage of his pickaxe and his ground slam, 100 = normal.")
+                .defineInRange("foremanDamagePercent", 100, 0, 500);
+
+        FOREMAN_CREW = builder.comment(
+                        "The most miners he calls at two thirds and at one third of his health. 0 = he fights alone.")
+                .defineInRange("foremanCrew", 6, 0, 20);
+
+        builder.pop();
+
+        builder.comment(
+                        "The shape of the mine. Changes show in the next run ('/dawnmine reset now' starts one);",
+                        "the mine that is open now keeps its layout, also after a restart.",
+                        "Its size is lifecycle.mineRegionRadiusChunks, other mods' structures are",
+                        "lifecycle.structureSites. The four layers themselves are fixed.")
+                .push("layout");
+
+        STAIRCASES_PER_LAYER = builder.comment(
+                        "Staircases down from every layer, spread evenly around the hub. Each ends at a checkpoint.")
+                .defineInRange("staircasesPerLayer", MineLayout.DEFAULT.staircases(),
+                        MineLayout.STAIRCASES_MIN, MineLayout.STAIRCASES_MAX);
+
+        CAVE_PERCENT = builder.comment(
+                        "How much of the rock is open cavern, 100 = normal. Less makes a mine of tunnels,",
+                        "more makes one of wide halls.")
+                .defineInRange("cavePercent", 100, MineLayout.CAVE_PERCENT_MIN, MineLayout.CAVE_PERCENT_MAX);
+
+        LANDMARK_PERCENT = builder.comment("Side chambers: geodes, ruins, camps, old shafts. 100 = normal, 0 = none.")
+                .defineInRange("landmarkPercent", 100, 0, MineLayout.LANDMARK_PERCENT_MAX);
+
+        CRATE_PERCENT = builder.comment("Loot crates in the caves. 100 = normal, 0 = none.")
+                .defineInRange("cratePercent", 100, 0, MineLayout.CRATE_PERCENT_MAX);
+
+        PATROL_PERCENT = builder.comment(
+                        "Places in the caves where mobs wait. 100 = normal, 0 = none. Side chambers have their own mobs.")
+                .defineInRange("patrolPercent", 100, 0, MineLayout.PATROL_PERCENT_MAX);
+
+        LAMP_TRAILS = builder.comment("Lamps from the hub to every staircase of the first layer.")
+                .define("lampTrails", true);
 
         builder.pop();
         SPEC = builder.build();
     }
 
     private DawnmineConfig() {}
+
+    /** The setting of this name, whichever section of the file it stands in. */
+    @SuppressWarnings("unchecked")
+    public static <T> ModConfigSpec.ConfigValue<T> value(String key) {
+        for (Object section : SPEC.getValues().valueMap().values()) {
+            Object value = ((UnmodifiableConfig) section).get(key);
+            if (value != null) {
+                return (ModConfigSpec.ConfigValue<T>) value;
+            }
+        }
+        throw new IllegalArgumentException("no setting is called " + key);
+    }
+
+    /** Every setting of the file, in its order. */
+    public static List<String> keys() {
+        List<String> keys = new ArrayList<>();
+        for (Object section : SPEC.getValues().valueMap().values()) {
+            keys.addAll(((UnmodifiableConfig) section).valueMap().keySet());
+        }
+        return keys;
+    }
+
+    public static PvpRule pvp() {
+        return PvpRule.parse(PVP.get()).orElse(PvpRule.OFF);
+    }
+
+    public static int pvpTravelLockSeconds() { return PVP_TRAVEL_LOCK_SECONDS.get(); }
+    public static List<? extends String> breakableBlocks() { return BREAKABLE_BLOCKS.get(); }
+    public static List<? extends String> placeableBlocks() { return PLACEABLE_BLOCKS.get(); }
+    public static boolean allowHazardItems() { return ALLOW_HAZARD_ITEMS.get(); }
+    public static boolean explosionsBreakBlocks() { return EXPLOSIONS_BREAK_BLOCKS.get(); }
+    public static boolean mobsBreakBlocks() { return MOBS_BREAK_BLOCKS.get(); }
+    public static boolean mobsDropOre() { return !MOB_DROPS.get().equals("normal"); }
+    public static boolean mobsDropTheirOwn() { return !MOB_DROPS.get().equals("ore"); }
+    public static boolean checkpointTravel() { return !CHECKPOINT_TRAVEL.get().equals("off"); }
+    public static boolean allCheckpointsOpen() { return CHECKPOINT_TRAVEL.get().equals("all"); }
+    public static int dispatchRows() { return DISPATCH_ROWS.get(); }
+    public static ResetDays resetDays() { return ResetDays.parse(RESET_DAYS.get()).orElse(ResetDays.EVERY); }
+    public static int foremanHealth() { return FOREMAN_HEALTH.get(); }
+    public static int foremanHealthPerPlayer() { return FOREMAN_HEALTH_PER_PLAYER.get(); }
+    public static int foremanMaxHealth() { return FOREMAN_MAX_HEALTH.get(); }
+    public static int foremanDamagePercent() { return FOREMAN_DAMAGE_PERCENT.get(); }
+    public static int foremanCrew() { return FOREMAN_CREW.get(); }
+
+    /** The layout the next run gets. */
+    public static MineLayout layout() {
+        return new MineLayout(STAIRCASES_PER_LAYER.get(), CAVE_PERCENT.get(), LANDMARK_PERCENT.get(),
+                CRATE_PERCENT.get(), PATROL_PERCENT.get(), LAMP_TRAILS.get());
+    }
+
+    public static boolean isStructureSite(Object value) {
+        return value instanceof String s && s.matches("[a-z0-9_.\\-]+:[a-z0-9_/\\-.]+=[0-9]+");
+    }
+
+    public static boolean isExcludedOre(Object value) {
+        return value instanceof String s && s.matches("[a-z0-9_.\\-]+:([a-z0-9_/\\-.]+|\\*)");
+    }
 
     public static boolean isValidTimeZone(String value) {
         if (value == null || value.isBlank()) {
@@ -237,34 +445,6 @@ public final class DawnmineConfig {
         return MINE_REGION_RADIUS_CHUNKS.get();
     }
 
-    public static ModConfigSpec.ConfigValue<Integer> resetHourValue() {
-        return RESET_HOUR;
-    }
-
-    public static ModConfigSpec.ConfigValue<Integer> resetMinuteValue() {
-        return RESET_MINUTE;
-    }
-
-    public static ModConfigSpec.ConfigValue<String> resetTimeZoneValue() {
-        return RESET_TIME_ZONE;
-    }
-
-    public static ModConfigSpec.ConfigValue<List<? extends Integer>> resetWarningMinutesValue() {
-        return RESET_WARNING_MINUTES;
-    }
-
-    public static ModConfigSpec.ConfigValue<Boolean> netherrackEnabledValue() {
-        return NETHERRACK_ENABLED;
-    }
-
-    public static ModConfigSpec.ConfigValue<Integer> netherrackColumnIntervalValue() {
-        return NETHERRACK_COLUMN_INTERVAL;
-    }
-
-    public static ModConfigSpec.ConfigValue<Integer> mineRegionRadiusChunksValue() {
-        return MINE_REGION_RADIUS_CHUNKS;
-    }
-
     public static boolean autoSetup() {
         return AUTO_SETUP.get();
     }
@@ -284,22 +464,6 @@ public final class DawnmineConfig {
 
     public static List<String> oreDiscoveryExcluded() {
         return SPEC.isLoaded() ? List.copyOf(ORE_DISCOVERY_EXCLUDED.get()) : List.of();
-    }
-
-    public static ModConfigSpec.ConfigValue<Boolean> autoSetupValue() {
-        return AUTO_SETUP;
-    }
-
-    public static ModConfigSpec.ConfigValue<Boolean> joinHintValue() {
-        return JOIN_HINT;
-    }
-
-    public static ModConfigSpec.ConfigValue<Boolean> foremanBossValue() {
-        return FOREMAN_BOSS;
-    }
-
-    public static ModConfigSpec.ConfigValue<Boolean> oreDiscoveryValue() {
-        return ORE_DISCOVERY;
     }
 
     /** Configured 'modid:structure_id=N' optional site specs. */
