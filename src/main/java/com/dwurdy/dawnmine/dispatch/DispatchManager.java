@@ -1,5 +1,6 @@
 package com.dwurdy.dawnmine.dispatch;
 
+import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.run.MineManager;
 import com.dwurdy.dawnmine.run.MineRunData;
 import com.dwurdy.dawnmine.run.RunStatus;
@@ -54,13 +55,19 @@ public final class DispatchManager {
             player.sendSystemMessage(Component.literal("Your Dispatch is already open."));
             return false;
         }
+        int rows = DawnmineConfig.dispatchRows();
         try {
             var result = player.openMenu(new SimpleMenuProvider(
                     (id, inventory, opener) -> new DispatchMenu(id, inventory, player, data,
-                            this::isAtStation), Component.literal("Foreman's Dispatch")));
+                            this::isAtStation, rows), Component.literal("Foreman's Dispatch")));
             if (result.isEmpty()) {
                 data.release(owner);
                 return false;
+            }
+            long put = data.contents(owner).stream().skip(rows * 9L).filter(stack -> !stack.isEmpty()).count();
+            if (put > 0) {
+                player.sendSystemMessage(Component.literal(put + " stack(s) lie in rows of your Dispatch that this "
+                        + "server has switched off. They are kept and come back with the rows."));
             }
             int waiting = data.unreadableCount(owner);
             if (waiting > 0) {

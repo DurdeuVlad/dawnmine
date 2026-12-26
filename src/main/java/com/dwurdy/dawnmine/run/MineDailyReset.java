@@ -184,20 +184,29 @@ public final class MineDailyReset {
         if (data.hasUnsupportedSchema() || data.resetInProgress()) {
             return;
         }
-        evaluate(now, DawnmineConfig.resetHour(), DawnmineConfig.resetMinute());
+        evaluate(now, DawnmineConfig.resetHour(), DawnmineConfig.resetMinute(), DawnmineConfig.resetDays());
     }
 
     /** {@link #evaluate(ZonedDateTime)} with an explicit schedule, so tests can
      * change the schedule between evaluations without touching the config. */
     public synchronized void evaluate(ZonedDateTime now, int hour, int minute) {
+        evaluate(now, hour, minute, ResetDays.EVERY);
+    }
+
+    /** {@link #evaluate(ZonedDateTime, int, int)} on these weekdays only. */
+    public synchronized void evaluate(ZonedDateTime now, int hour, int minute, ResetDays days) {
         MineRunData data = manager.data();
         if (data.hasUnsupportedSchema() || data.resetInProgress()) {
             return;
         }
-        maybeWarn(now, ResetSchedule.nextOccurrence(now, hour, minute));
-        ZonedDateTime due = ResetSchedule.lastOccurrence(now, hour, minute);
+        String schedule = ResetSchedule.signature(hour, minute, now.getZone(), days);
+        if (days.isNever()) {
+            data.noteResetSchedule(schedule);
+            return;
+        }
+        maybeWarn(now, ResetSchedule.nextOccurrence(now, hour, minute, days));
+        ZonedDateTime due = ResetSchedule.lastOccurrence(now, hour, minute, days);
         String dueKey = ResetSchedule.key(due);
-        String schedule = ResetSchedule.signature(hour, minute, now.getZone());
         String previousSchedule = data.resetSchedule();
         data.noteResetSchedule(schedule);
         if (dueKey.equals(data.lastResetDue())) {
@@ -209,9 +218,9 @@ public final class MineDailyReset {
             // it is consumed; the next reset is the next real occurrence,
             // with its normal warnings.
             data.noteResetDueConsumed(dueKey);
-            MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+            MineMessages.notifyAdmins(server,
                     "Reset schedule changed to " + schedule + "; the next reset is "
-                            + ResetSchedule.key(ResetSchedule.nextOccurrence(now, hour, minute))
+                            + ResetSchedule.key(ResetSchedule.nextOccurrence(now, hour, minute, days))
                             + " (no reset now).");
             LOGGER.info("[dawnmine] Reset schedule changed {} -> {}; consumed {} instead of resetting now.",
                     previousSchedule, schedule, dueKey);
@@ -261,11 +270,11 @@ public final class MineDailyReset {
         resetSessionState();
         resetStartedNanos = System.nanoTime();
         data.markStatus(RunStatus.RESETTING); // lock entry before any cleanup
-        // Arm the incoming run's seed now so cleanup restores terrain for
+        // Arm the incoming run's seed, size and layout now so cleanup restores terrain for
         // the run being created, not the run being torn down; beginNewRun
         // records and consumes it during FINALIZING.
-        data.armPendingSeed(data.computeNextSeed(
-                server.getWorldData().worldGenOptions().seed()));
+        data.armPendingRun(data.computeNextSeed(server.getWorldData().worldGenOptions().seed()),
+                DawnmineConfig.layout(), DawnmineConfig.mineRegionRadiusChunks());
         data.beginDailyReset(dueKey);
         int inside = manager.livingOccupants().size();
         // The incoming caves are planned once everybody is out (driveCleaning): planning keeps the threads
@@ -273,7 +282,7 @@ public final class MineDailyReset {
         if (arrivalsLoaded()) {
             evacuees += evacuateOccupants();
         }
-        MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+        MineMessages.notifyAdmins(server,
                 "Daily mine reset " + dueKey + " started; entry is locked until the new run is ready.");
         LOGGER.info("[dawnmine] Daily reset {} started (players inside: {}).", dueKey, inside);
     }
@@ -310,6 +319,14 @@ public final class MineDailyReset {
             if (volume.dimension().equals(MineManager.MINE_DIMENSION)) {
                 volumes.add(volume);
             }
+        }
+        // A larger mine takes in ground that this run never owned: chunks saved there earlier, at the edge
+        // of view or by a larger run before, have to become part of the new mine as well.
+        int radius = data.generatedRadiusChunks();
+        if (radius > data.radiusChunks()) {
+            volumes.add(new OwnedVolume("next_region", MineManager.MINE_DIMENSION,
+                    new BlockPos(-radius * 16, manager.mineLevel().getMinBuildHeight(), -radius * 16),
+                    new BlockPos(radius * 16 - 1, manager.mineLevel().getMaxBuildHeight() - 1, radius * 16 - 1)));
         }
         mineVolumes = volumes;
         LinkedHashSet<Long> columns = new LinkedHashSet<>();
@@ -428,7 +445,7 @@ public final class MineDailyReset {
             int bucket = percent / 10;
             if (bucket > lastCleanupProgressBucket && bucket > 0) {
                 lastCleanupProgressBucket = bucket;
-                MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+                MineMessages.notifyAdmins(server,
                         "Daily mine reset: cleanup " + (bucket * 10) + "% done (" + cursor + "/"
                                 + resetColumns.size() + " columns).");
             }
@@ -476,7 +493,7 @@ public final class MineDailyReset {
                     + entitiesDiscarded + " entities discarded, " + evacuees + " player(s) evacuated, "
                     + elapsedMs + " ms";
             LOGGER.info("[dawnmine] {}", summary);
-            MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+            MineMessages.notifyAdmins(server,
                     "Daily mine reset: the old mine is cleared, run " + data.runId()
                             + " is being prepared. Everyone is told when it opens.");
             resetSessionState();
@@ -490,7 +507,7 @@ public final class MineDailyReset {
                         + "; inspect '/dawnmine reset status' then '/dawnmine reset retry'");
                 LOGGER.error("[dawnmine] Daily reset halted after {} finalize attempts: {}",
                         attempts, detail);
-                MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+                MineMessages.notifyAdmins(server,
                         "Daily mine reset is halted: " + detail
                                 + " - see '/dawnmine reset status' and retry with '/dawnmine reset retry'.");
             } else {
@@ -506,7 +523,7 @@ public final class MineDailyReset {
         data.markFailed("daily reset " + data.resetPhase().name().toLowerCase()
                 + " failed (attempt " + attempts + "): " + detail);
         if (attempts >= MAX_RESET_ATTEMPTS) {
-            MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+            MineMessages.notifyAdmins(server,
                     "Daily mine reset is halted after " + attempts + " attempts: " + detail
                             + " - see '/dawnmine reset status' and retry with '/dawnmine reset retry'.");
         } else {
@@ -764,10 +781,10 @@ public final class MineDailyReset {
             if (result == MineManager.LeaveResult.LEFT) {
                 moved++;
                 player.sendSystemMessage(Component.literal(
-                        "The Dawnmine is resetting for a new day - you were moved to the surface "
+                        "The Dawnmine is resetting for a new run - you were moved to the surface "
                                 + "with everything you carried."));
             } else {
-                MineMessages.notifyAdmins(server, Commands.LEVEL_GAMEMASTERS,
+                MineMessages.notifyAdmins(server,
                         "Could not evacuate " + player.getGameProfile().getName()
                                 + " from the resetting mine (" + result + "); the reset continues "
                                 + "and they must not re-enter.");
@@ -838,12 +855,16 @@ public final class MineDailyReset {
     public String nextResetDescription() {
         ZonedDateTime now = ZonedDateTime.now(DawnmineConfig.resetZoneId());
         ZonedDateTime next = ResetSchedule.nextOccurrence(
-                now, DawnmineConfig.resetHour(), DawnmineConfig.resetMinute());
+                now, DawnmineConfig.resetHour(), DawnmineConfig.resetMinute(), DawnmineConfig.resetDays());
+        if (next == null) {
+            return "when an operator runs '/dawnmine reset now'";
+        }
         long minutes = ResetSchedule.minutesRemaining(now, next);
         return next.toLocalDate() + " " + String.format("%02d:%02d",
                 DawnmineConfig.resetHour(), DawnmineConfig.resetMinute())
                 + " " + DawnmineConfig.resetZoneId()
-                + " (in " + (minutes / 60) + "h " + (minutes % 60) + "m)";
+                + " (in " + (minutes >= 48 * 60 ? minutes / (24 * 60) + " days)"
+                        : minutes / 60 + "h " + minutes % 60 + "m)");
     }
 
     public List<String> statusLines() {

@@ -240,10 +240,10 @@ public final class MineGenerator {
             return false;
         }
         String shellError = MineShellGeometry.configurationError(mine,
-                DawnmineConfig.mineRegionRadiusChunks());
+                data.radiusChunks());
         if (shellError.isEmpty()) {
             shellError = MineShellGeometry.persistedBoundsError(data,
-                    DawnmineConfig.mineRegionRadiusChunks());
+                    data.radiusChunks());
         }
         if (!shellError.isEmpty()) {
             manager.failGeneration("mine boundary validation failed: " + shellError);
@@ -599,7 +599,7 @@ public final class MineGenerator {
         pregenCompletionLogged = false;
         pregenCompletedCount = 0;
         lastPregenProgressBucket = -1;
-        int radius = DawnmineConfig.mineRegionRadiusChunks();
+        int radius = data.radiusChunks();
         int sizeX = data.boundMaxChunkX() - data.boundMinChunkX() + 1;
         int sizeZ = data.boundMaxChunkZ() - data.boundMinChunkZ() + 1;
         // Persisted bounds from older saves can be degenerate (e.g. a 1x1
@@ -662,7 +662,7 @@ public final class MineGenerator {
             int bucket = (int) (100L * pregenCompletedCount / totalColumns) / 10;
             if (bucket > lastPregenProgressBucket && bucket > 0) {
                 lastPregenProgressBucket = bucket;
-                com.dwurdy.dawnmine.command.MineMessages.notifyAdmins(server, net.minecraft.commands.Commands.LEVEL_GAMEMASTERS,
+                com.dwurdy.dawnmine.command.MineMessages.notifyAdmins(server,
                         "Dawnmine: " + (bucket * 10) + "% of the new mine is built (" + pregenCompletedCount + "/"
                                 + totalColumns + " columns).");
             }
@@ -683,7 +683,7 @@ public final class MineGenerator {
         if (pregenScanX > pregenMaxX && pregenPriority.isEmpty() && pregenRequests.isEmpty()) {
             pregenComplete = true;
             manager.data().markPregenComplete();
-            CaveTerrain.keepOnly(manager.data().seed(), DawnmineConfig.mineRegionRadiusChunks());
+            CaveTerrain.keepOnly(manager.data().seed(), manager.data().radiusChunks());
             if (!pregenCompletionLogged) {
                 pregenCompletionLogged = true;
                 LOGGER.info("[dawnmine] Region pregen complete for run {}: all {} shell columns generated.",
@@ -704,7 +704,7 @@ public final class MineGenerator {
     /** Next ungenerated column in the row-major shell scan, or null when the
      * scan is exhausted (or this tick's scan budget is spent). */
     private Long nextRegionColumn(ServerLevel mine) {
-        int radius = DawnmineConfig.mineRegionRadiusChunks();
+        int radius = manager.data().radiusChunks();
         int scanned = 0;
         while (pregenScanX <= pregenMaxX && scanned++ < PREGEN_SCAN_PER_TICK) {
             int cx = pregenScanX;
@@ -738,7 +738,7 @@ public final class MineGenerator {
         if (pregenComplete || mine == null) {
             return;
         }
-        int radius = DawnmineConfig.mineRegionRadiusChunks();
+        int radius = manager.data().radiusChunks();
         int offered = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.serverLevel() != mine) {

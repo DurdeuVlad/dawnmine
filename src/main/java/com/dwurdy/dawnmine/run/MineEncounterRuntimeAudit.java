@@ -98,7 +98,7 @@ public final class MineEncounterRuntimeAudit {
         MineManager manager = MineManager.get(mine.getServer());
         MineRunData data = manager.data();
         var original = data.snapshot(mine.registryAccess());
-        int radius = DawnmineConfig.mineRegionRadiusChunks();
+        int radius = data.radiusChunks();
         BlockPos base = new BlockPos(320, 90, 320);
         OwnedVolume owned = new OwnedVolume("m4a_runtime_audit", MineManager.MINE_DIMENSION,
                 new BlockPos(-radius * 16, mine.getMinBuildHeight(), -radius * 16),
@@ -422,7 +422,7 @@ public final class MineEncounterRuntimeAudit {
         }
 
         int beforeOutside = countItem(player, upperReward.itemId());
-        BlockPos outsidePos = new BlockPos(DawnmineConfig.mineRegionRadiusChunks() * 16 + 64, 90, 1200);
+        BlockPos outsidePos = new BlockPos(data.radiusChunks() * 16 + 64, 90, 1200);
         Mob outside = trackedAuditMob(mine, data, type, center.offset(100, 0, 0),
                 "encounter:upper_lone_pursuer:m4b_outside_audit");
         if (outside == null) {

@@ -8,6 +8,7 @@ import com.dwurdy.dawnmine.topology.NodeFeature;
 import com.dwurdy.dawnmine.topology.NodeKind;
 import com.dwurdy.dawnmine.topology.TopoNode;
 import com.dwurdy.dawnmine.topology.TopologyProfiles;
+import com.dwurdy.dawnmine.config.DawnmineConfig;
 import com.dwurdy.dawnmine.generation.OreCatalog;
 import java.util.ArrayList;
 import java.util.List;
@@ -216,7 +217,7 @@ public final class MineEncounterManager {
         if (mine == null || mine.players().isEmpty()) return;
         MineRunData data = MineManager.get(server).data();
         if (data == null || data.status() != com.dwurdy.dawnmine.run.RunStatus.READY || data.seed() == 0) return;
-        int shell = com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks();
+        int shell = data.radiusChunks();
         com.dwurdy.dawnmine.cave.EncounterSites sites =
                 com.dwurdy.dawnmine.generation.CaveTerrain.sitesIfReady(data.seed(), shell);
         if (sites == null) {
@@ -248,7 +249,7 @@ public final class MineEncounterManager {
     /** Admin: wakes the unclaimed sites within the wake radius of a point, as if a player stood there. */
     public static int adminWake(MinecraftServer server, BlockPos at) {
         MineRunData data = MineManager.get(server).data();
-        int shell = com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks();
+        int shell = data.radiusChunks();
         var sites = com.dwurdy.dawnmine.generation.CaveTerrain.sitesIfReady(data.seed(), shell);
         if (sites == null) return 0;
         int woken = 0;
@@ -265,7 +266,7 @@ public final class MineEncounterManager {
     /** Admin: planned sites and tracked mobs per region for the running run. */
     public static List<String> statusLines(MinecraftServer server) {
         MineRunData data = MineManager.get(server).data();
-        int shell = com.dwurdy.dawnmine.config.DawnmineConfig.mineRegionRadiusChunks();
+        int shell = data.radiusChunks();
         var sites = com.dwurdy.dawnmine.generation.CaveTerrain.sitesIfReady(data.seed(), shell);
         List<String> lines = new ArrayList<>();
         lines.add("Encounter sites planned: " + (sites == null ? "not ready" : String.valueOf(sites.sites().size())));
@@ -440,8 +441,8 @@ public final class MineEncounterManager {
     }
 
     /**
-     * M12c: a mine-tracked mob drops no native/vanilla loot at all - only ore matching its
-     * region and level. The native infected-ore summon ({@link #NATIVE_TERMITE_ID}) is excluded,
+     * M12c: with mobDrops = "ore" a mine-tracked mob drops no native/vanilla loot at all - only ore
+     * matching its region and level; with "both" it drops the ore as well as its own loot. The native infected-ore summon ({@link #NATIVE_TERMITE_ID}) is excluded,
      * same as {@link MobLevelScaling}: its own shard-drop behavior stays exactly as M4a left it.
      * This is deliberately separate from {@link #awardMineReward}'s rare "salvage" bonus (a
      * player-targeted chance roll into inventory): that stays unchanged and can still trigger on
@@ -451,25 +452,27 @@ public final class MineEncounterManager {
     @SubscribeEvent
     public void onTrackedMobDrops(LivingDropsEvent event) {
         if (event.isCanceled() || !(event.getEntity().level() instanceof ServerLevel level)
-                || !level.dimension().equals(MineManager.MINE_DIMENSION)
+                || !level.dimension().equals(MineManager.MINE_DIMENSION) || !DawnmineConfig.mobsDropOre()
                 || !(event.getEntity() instanceof Mob mob) || !(mob instanceof Enemy)) return;
+        // The mob's own tags are asked: its record is already closed by onTrackedMobDeath, which the game
+        // calls first.
         MineRunData data = MineManager.get(level.getServer()).data();
-        MineEntityOrigin origin = data.mineEntity(mob.getUUID());
-        if (origin == null) return;
+        String region = mob.getPersistentData().getString(REGION_TAG);
+        if (region.isEmpty() || !mob.getPersistentData().getString(RUN_TAG).equals(data.runId())) return;
         ResourceLocation entityId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
         if (NATIVE_TERMITE_ID.equals(entityId)) return;
         // Resolve the ore substitute fully before touching the event: if resolution fails (e.g. an
         // unknown region, or the ore catalog snapshot is still empty during a reload race), the
         // mob keeps its native drops rather than silently dropping nothing at all.
-        if (!OreCatalog.Tier.isKnown(origin.region())) return;
-        OreCatalog.Tier tier = OreCatalog.Tier.valueOf(origin.region().toUpperCase(Locale.ROOT));
+        if (!OreCatalog.Tier.isKnown(region)) return;
+        OreCatalog.Tier tier = OreCatalog.Tier.valueOf(region.toUpperCase(Locale.ROOT));
         OreCatalog.Entry entry = OreCatalog.active().choose(tier, mob.getRandom());
         if (entry == null || entry.nativeDropItems().isEmpty()) return;
         ResourceLocation dropId = entry.nativeDropItems()
                 .get(mob.getRandom().nextInt(entry.nativeDropItems().size()));
         var item = BuiltInRegistries.ITEM.getOptional(dropId).orElse(null);
         if (item == null) return;
-        event.getDrops().clear();
+        if (!DawnmineConfig.mobsDropTheirOwn()) event.getDrops().clear();
         int mobLevel = mob.getPersistentData().getInt(MobLevelScaling.LEVEL_TAG);
         int count = 1 + Math.min(3, mobLevel / 3);
         ItemStack stack = new ItemStack(item, Math.min(count, item.getDefaultInstance().getMaxStackSize()));

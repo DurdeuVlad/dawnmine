@@ -59,7 +59,8 @@ public final class EncounterSites {
                 for (int cx = Math.floorDiv(sheet.minX(), CELL); cx <= Math.floorDiv(sheet.maxX(), CELL); cx++) {
                     Rng rng = new Rng(seed ^ 0x7F4A7C159E3779B9L ^ (layer * 0x9E3779B97F4A7C15L)
                             ^ (cx * 0xC2B2AE3D27D4EB4FL) ^ (cz * 0x165667B19E3779F9L));
-                    if (rng.nextDouble() >= chance(layer, cx * CELL + CELL / 2, cz * CELL + CELL / 2)) {
+                    if (rng.nextDouble() >= MineLayout.scaled(chance(layer, cx * CELL + CELL / 2, cz * CELL + CELL / 2),
+                            stack.layout().patrolPercent())) {
                         continue;
                     }
                     for (int attempt = 0; attempt < 25; attempt++) {
