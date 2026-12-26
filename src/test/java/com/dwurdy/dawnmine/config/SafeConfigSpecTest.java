@@ -97,6 +97,41 @@ class SafeConfigSpecTest {
         assertEquals(before, Files.readString(file));
     }
 
+    @Test
+    void anEditJustBeforeTheWorldClosesSurvivesForgesSave() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        Files.writeString(file, Files.readString(file).replace("777", "500"));
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertTrue(Files.readString(file).contains("health = 500"));
+        assertTrue(Files.readString(file).contains("crew = 9"));
+    }
+
+    @Test
+    void aFileEmptiedJustBeforeTheWorldClosesGetsTheSettingsInUseBack() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        String before = Files.readString(file);
+        Files.writeString(file, "# only a comment\n");
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertEquals(before, Files.readString(file));
+    }
+
+    @Test
+    void aFileWithAMistakeIsKeptBesideTheSettingsInUse() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        String before = Files.readString(file);
+        String mistake = before.replace("777", "= 500");
+        Files.writeString(file, mistake);
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertEquals(before, Files.readString(file));
+        assertEquals(mistake, Files.readString(folder.resolve("settings-1.toml.bak")));
+    }
+
     private void assertNoLeftovers() throws IOException {
         try (var files = Files.list(folder)) {
             assertEquals(List.of(file), files.toList());

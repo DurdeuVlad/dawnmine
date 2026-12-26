@@ -3,7 +3,7 @@ package com.dwurdy.dawnmine.config;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import com.electronwill.nightconfig.core.file.FileConfig;
+import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.io.ParsingException;
 import com.electronwill.nightconfig.core.io.ParsingMode;
 import com.electronwill.nightconfig.core.utils.UnmodifiableConfigWrapper;
@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.ConfigFileTypeHandler;
 import net.minecraftforge.fml.config.IConfigSpec;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 import org.slf4j.Logger;
@@ -40,7 +41,7 @@ public final class SafeConfigSpec extends UnmodifiableConfigWrapper<ForgeConfigS
     private static final long READ_PAUSE_MS = 10;
 
     /** Null while no world is loaded, and on a client that got its settings from a server. */
-    private FileConfig file;
+    private CommentedFileConfig file;
     private CommentedConfig settings;
 
     public SafeConfigSpec(ForgeConfigSpec spec) {
@@ -50,7 +51,7 @@ public final class SafeConfigSpec extends UnmodifiableConfigWrapper<ForgeConfigS
     /** Called when a world is loaded or left (null), and on a client with the settings of the server it joins. */
     @Override
     public synchronized void acceptConfig(CommentedConfig data) {
-        if (data instanceof FileConfig loaded) {
+        if (data instanceof CommentedFileConfig loaded) {
             file = loaded;
             use(read(loaded.getNioPath()));
         } else {
@@ -62,6 +63,30 @@ public final class SafeConfigSpec extends UnmodifiableConfigWrapper<ForgeConfigS
 
     public void onReload(ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() == this) acceptChange();
+    }
+
+    public void onUnload(ModConfigEvent.Unloading event) {
+        if (event.getConfig().getSpec() == this) acceptLastChange();
+    }
+
+    /**
+     * Forge saves its copy of the file when a world closes. A change that it has not read by then would be undone:
+     * one made just before or during the stop, one by an editor that replaces the file, or one it can't read.
+     */
+    synchronized void acceptLastChange() {
+        if (file == null || !Files.exists(file.getNioPath())) return;
+        try {
+            if (read(file.getNioPath()).isEmpty()) {
+                replaceFile(settings);
+            } else {
+                file.load();
+            }
+        } catch (ParsingException mistake) {
+            ConfigFileTypeHandler.backUpConfig(file);
+            LOGGER.warn("[dawnmine] {} can't be read, so the settings in use were saved. The file as it was is kept beside it, ending in -1.toml.bak: {}",
+                    file.getNioPath(), mistake.getMessage());
+            replaceFile(settings);
+        }
     }
 
     /** Uses the file after someone changed it. While it stays incomplete the settings in use are kept. */
@@ -117,7 +142,7 @@ public final class SafeConfigSpec extends UnmodifiableConfigWrapper<ForgeConfigS
     @Override
     public boolean isCorrect(CommentedConfig data) {
         boolean correct = config.isCorrect(data);
-        if (data instanceof FileConfig changed) {
+        if (data instanceof CommentedFileConfig changed) {
             for (int attempt = 0; !correct && attempt < READ_ATTEMPTS && pause(); attempt++) {
                 try {
                     changed.load();
