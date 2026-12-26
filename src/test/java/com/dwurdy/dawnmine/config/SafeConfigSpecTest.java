@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.loading.FMLConfig;
+import net.minecraftforge.fml.loading.FMLPaths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -95,6 +97,62 @@ class SafeConfigSpecTest {
         spec.acceptChange();
         assertEquals(777, health.get());
         assertEquals(before, Files.readString(file));
+    }
+
+    @Test
+    void anEditJustBeforeTheWorldClosesSurvivesForgesSave() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        Files.writeString(file, Files.readString(file).replace("777", "500"));
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertTrue(Files.readString(file).contains("health = 500"));
+        assertTrue(Files.readString(file).contains("crew = 9"));
+    }
+
+    @Test
+    void aFileEmptiedJustBeforeTheWorldClosesGetsTheSettingsInUseBack() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        String before = Files.readString(file);
+        Files.writeString(file, "# only a comment\n");
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertEquals(before, Files.readString(file));
+    }
+
+    @Test
+    void aMistakeOnARunningServerDoesNotResetWhatFollowsIt() throws IOException {
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        String mistake = Files.readString(file).replace("777", "= 500");
+        Files.writeString(file, mistake);
+
+        assertTrue(spec.isCorrect(emptied(loaded)));
+        spec.acceptChange();
+        assertEquals(777, health.get());
+        assertEquals(9, crew.get());
+        assertEquals(mistake, Files.readString(file));
+    }
+
+    /** What Forge holds when it read the file while an editor had only emptied it. */
+    private static CommentedFileConfig emptied(CommentedFileConfig loaded) {
+        loaded.clear();
+        return loaded;
+    }
+
+    @Test
+    void aFileWithAMistakeIsKeptBesideTheSettingsInUse() throws IOException {
+        FMLPaths.loadAbsolutePaths(folder.resolve("game")); // Forge's backup needs to know the game folder.
+        FMLConfig.load();
+        CommentedFileConfig loaded = load("[foreman]\nhealth = 777\ncrew = 9\n");
+        String before = Files.readString(file);
+        String mistake = before.replace("777", "= 500");
+        Files.writeString(file, mistake);
+        spec.acceptLastChange();
+        loaded.save();
+
+        assertEquals(before, Files.readString(file));
+        assertEquals(mistake, Files.readString(folder.resolve("settings-1.toml.bak")));
     }
 
     private void assertNoLeftovers() throws IOException {
