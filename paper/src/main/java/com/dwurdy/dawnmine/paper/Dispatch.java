@@ -71,6 +71,10 @@ final class Dispatch implements Listener {
                     + "surface at " + Travel.blockPos(plugin.travel().exit()) + ".");
             return;
         }
+        if (open.containsKey(player.getUniqueId())) {
+            // A modified client can ask again while it is open: save first, or the old file would copy items.
+            player.closeInventory();
+        }
         Locker locker;
         try {
             locker = load(player.getUniqueId());
