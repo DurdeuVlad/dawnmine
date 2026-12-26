@@ -1,0 +1,44 @@
+// The Paper plugin. A build of its own: it needs neither NeoForge nor Minecraft's internals, only
+// Paper's public API, plus the cave planner it shares with the mod (plain Java, no Minecraft imports).
+plugins {
+    id 'java'
+}
+
+def modProperties = new Properties()
+file('../gradle.properties').withInputStream { modProperties.load(it) }
+
+group = modProperties.mod_group_id
+version = modProperties.mod_version
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def modJava = file('../src/main/java')
+sourceSets.main.java {
+    srcDir modJava
+    include 'com/dwurdy/dawnmine/paper/**'
+    include 'com/dwurdy/dawnmine/cave/**'
+    include 'com/dwurdy/dawnmine/generation/OreRarity.java'
+    include 'com/dwurdy/dawnmine/census/CensusSnapshot.java'
+    include 'com/dwurdy/dawnmine/census/CellSet.java'
+    include 'com/dwurdy/dawnmine/topology/**'
+    exclude 'com/dwurdy/dawnmine/topology/MineTopology.java'
+    exclude 'com/dwurdy/dawnmine/topology/TopologyProfiles.java'
+}
+
+processResources {
+    from('../src/main/resources/data/dawnmine/ore_catalog/standard.json') { into 'ore_catalog' }
+    inputs.property 'version', version
+    filesMatching('paper-plugin.yml') { expand version: version }
+}
+
+jar { archiveBaseName = 'dawnmine-paper' }
