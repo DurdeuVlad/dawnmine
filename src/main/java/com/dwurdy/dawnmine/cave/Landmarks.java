@@ -87,7 +87,7 @@ public final class Landmarks {
                 for (int cx = Math.floorDiv(sheet.minX(), CELL); cx <= Math.floorDiv(sheet.maxX(), CELL); cx++) {
                     Rng rng = new Rng(seed ^ 0x2545F4914F6CDD1DL ^ (layer * 0x9E3779B97F4A7C15L)
                             ^ (cx * 0xC2B2AE3D27D4EB4FL) ^ (cz * 0x165667B19E3779F9L));
-                    if (rng.nextDouble() >= CELL_CHANCE) {
+                    if (rng.nextDouble() >= MineLayout.scaled(CELL_CHANCE, stack.layout().landmarkPercent())) {
                         continue;
                     }
                     Type type = pickType(rng);

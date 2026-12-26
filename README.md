@@ -9,7 +9,8 @@ The mine is a large procedurally generated expedition inside its own dimension (
 - **Your pack's ores.** Vanilla ores plus the ores of every installed mod that uses the `c:ores` tags, layered by the pickaxe they need.
 - **The Foreman.** One boss per run in the deepest layer, scaled to the group, with loot for everyone who fought.
 - **Daily 06:00 reset.** Configurable time and time zone, warnings, entry lock, evacuation with inventories, then exactly one new run.
-- **Fair play enforced server-side.** No PvP in the mine, no fights in safe zones, only generated ores can be broken.
+- **Fair play enforced server-side.** By default there is no PvP in the mine and only ores can be broken. Both are settings; the hub and the checkpoints always stay safe.
+- **Your rules.** PvP by layer, building, boss strength, storage, reset days, size and shape of the mine: all in the config and in `/dawnmine config`. See [docs/settings.md](docs/settings.md).
 - **Nothing outside the mine is ever touched.** Cleanup is limited to the mine's own dimension and recorded volume.
 
 ## Requirements
@@ -30,8 +31,8 @@ Players use `/dawnmine enter`, `leave`, `checkpoints`, `checkpoint <id>`, `dispa
 
 ## Operations
 
-- **Daily reset**: `resetHour:resetMinute` in `resetTimeZone` (default `06:00` host zone). Warnings at `resetWarningMinutes` (default `15,5,1`) go only to mine occupants; entry locks; occupants are evacuated with their inventories; recorded mine-owned terrain is restored and exactly one new run is created. Downtime produces exactly one catch-up reset. Staff: `reset status|now|retry`.
-- **Config**: `config/dawnmine-server.toml` or `/dawnmine config get|set` (validated with bounds). Netherrack is off by default and can only be made *rarer* (interval floor 256 columns, cluster ≤3).
+- **Daily reset**: `resetHour:resetMinute` in `resetTimeZone` (default `06:00` host zone) on `resetDays` (every day by default, or weekdays, or never). Warnings at `resetWarningMinutes` (default `15,5,1`) go only to mine occupants; entry locks; occupants are evacuated with their inventories; recorded mine-owned terrain is restored and exactly one new run is created. Downtime produces exactly one catch-up reset. Staff: `reset status|now|retry`.
+- **Config**: `config/dawnmine-server.toml` or `/dawnmine config get|set|reset|add|remove` (validated with bounds); every key is in [docs/settings.md](docs/settings.md). Netherrack is off by default and can only be made *rarer* (interval floor 256 columns, cluster ≤3).
 - **Recovery**: if a boot interrupts setup or a reset halts, `/dawnmine recover check` explains it and `/dawnmine recover repair` fixes only mine-owned state.
 - **Ores of other mods** are found by tag (`oreDiscovery`, `oreDiscoveryExcluded`). To place one exactly, ship a data pack with `data/<any>/ore_catalog/<any>.json` in the format of `data/dawnmine/ore_catalog/standard.json`.
 - **Loot tables** are `dawnmine:chests/{upper,middle,chaos,nether}_crate` and `dawnmine:gameplay/foreman`.
@@ -42,6 +43,7 @@ Players use `/dawnmine enter`, `leave`, `checkpoints`, `checkpoint <id>`, `dispa
 
 - `Business.md` / `Progression.md`: the experience contract and progression design
 - `Milestones.md` / `docs/issues/`: milestone plan and per-issue contracts with acceptance evidence
+- `docs/settings.md`: every setting, its default and its range
 - `docs/architecture/`: how the run lifecycle, generation, protection, reset, dispatch, and progression work
 - `docs/art/` + `docs/concept-art/`: builder handoff concept art for the entrance hub and safe zones
 

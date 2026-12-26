@@ -6,7 +6,9 @@ import com.dwurdy.dawnmine.cave.CaveStack;
 import com.dwurdy.dawnmine.cave.Landmarks;
 import com.dwurdy.dawnmine.cave.LayerRock;
 import com.dwurdy.dawnmine.cave.OreRock;
+import com.dwurdy.dawnmine.cave.MineLayout;
 import com.dwurdy.dawnmine.cave.OreField;
+import com.dwurdy.dawnmine.cave.SeedLayouts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -21,7 +23,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 
 /**
  * Applies the run's planned cave stack (three layers joined by descent tunnels) to terrain.
- * The stack is a pure function of the run seed and the shell size, so chunk generation,
+ * The stack is a pure function of the run seed, the shell size and the run's layout, so chunk generation,
  * restarts and the daily reset all see the same caves with nothing to record: the reset's
  * "restore to baseline" step simply regenerates them from the new run's seed.
  */
@@ -51,6 +53,14 @@ public final class CaveTerrain {
     private static final int CACHE_SIZE = 4;
 
     private CaveTerrain() { }
+
+    private static String key(long seed, int shellRadiusChunks) {
+        return key(seed, shellRadiusChunks, SeedLayouts.of(seed));
+    }
+
+    private static String key(long seed, int shellRadiusChunks, MineLayout layout) {
+        return seed + ":" + shellRadiusChunks + ":" + layout.save();
+    }
 
     /** The ore field for a stack with the block of each ore resolved once. */
     private record Ores(OreField field, BlockState[] states, String fingerprint) { }
@@ -123,8 +133,8 @@ public final class CaveTerrain {
     static void keepOnly(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> kept;
         synchronized (CACHE) {
-            CACHE.keySet().retainAll(java.util.Set.of(seed + ":" + shellRadiusChunks));
-            kept = CACHE.get(seed + ":" + shellRadiusChunks);
+            CACHE.keySet().retainAll(java.util.Set.of(key(seed, shellRadiusChunks)));
+            kept = CACHE.get(key(seed, shellRadiusChunks));
         }
         CaveStack stack = kept == null || !kept.isDone() || kept.isCompletedExceptionally() ? null : kept.join();
         synchronized (MARK_PLANS) {
@@ -157,6 +167,7 @@ public final class CaveTerrain {
         synchronized (ORES) {
             ORES.clear();
         }
+        SeedLayouts.clear();
         lastMarks = null;
     }
 
@@ -164,7 +175,7 @@ public final class CaveTerrain {
     public static CaveStack stackIfReady(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> planned;
         synchronized (CACHE) {
-            planned = CACHE.get(seed + ":" + shellRadiusChunks);
+            planned = CACHE.get(key(seed, shellRadiusChunks));
         }
         return planned == null || !planned.isDone() || planned.isCompletedExceptionally() ? null : planned.join();
     }
@@ -173,7 +184,7 @@ public final class CaveTerrain {
     public static com.dwurdy.dawnmine.cave.ForemanLair foremanLairIfReady(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
-            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+            stackFuture = CACHE.get(key(seed, shellRadiusChunks));
         }
         if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
             return null;
@@ -192,7 +203,7 @@ public final class CaveTerrain {
     public static com.dwurdy.dawnmine.cave.EncounterSites sitesIfReady(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
-            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+            stackFuture = CACHE.get(key(seed, shellRadiusChunks));
         }
         if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
             return null;
@@ -211,7 +222,7 @@ public final class CaveTerrain {
     public static com.dwurdy.dawnmine.cave.CheckpointSites checkpointsIfReady(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
-            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+            stackFuture = CACHE.get(key(seed, shellRadiusChunks));
         }
         if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
             return null;
@@ -230,7 +241,7 @@ public final class CaveTerrain {
     public static com.dwurdy.dawnmine.cave.LootSites lootSitesIfReady(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
-            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+            stackFuture = CACHE.get(key(seed, shellRadiusChunks));
         }
         if (stackFuture == null || !stackFuture.isDone() || stackFuture.isCompletedExceptionally()) {
             return null;
@@ -341,7 +352,8 @@ public final class CaveTerrain {
 
     /** The cave stack for a run seed inside a shell of the given radius (cached; planning takes seconds). */
     public static CaveStack stack(long seed, int shellRadiusChunks) {
-        String key = seed + ":" + shellRadiusChunks;
+        MineLayout layout = SeedLayouts.of(seed);
+        String key = key(seed, shellRadiusChunks, layout);
         CompletableFuture<CaveStack> future;
         boolean planner = false;
         synchronized (CACHE) {
@@ -357,7 +369,7 @@ public final class CaveTerrain {
         }
         if (planner) {
             try {
-                future.complete(CaveStack.plan(shellRadiusChunks, seed));
+                future.complete(CaveStack.plan(shellRadiusChunks, seed, layout));
             } catch (Throwable t) {
                 // keep the failed future cached: waiters fail at once instead of each re-planning
                 LOGGER.error("[dawnmine] cave stack planning failed for seed {} shell {}", seed,
@@ -383,7 +395,7 @@ public final class CaveTerrain {
     public static boolean plannedOrStarted(long seed, int shellRadiusChunks) {
         CompletableFuture<CaveStack> stackFuture;
         synchronized (CACHE) {
-            stackFuture = CACHE.get(seed + ":" + shellRadiusChunks);
+            stackFuture = CACHE.get(key(seed, shellRadiusChunks));
         }
         if (stackFuture == null) {
             prepareAsync(seed, shellRadiusChunks);
