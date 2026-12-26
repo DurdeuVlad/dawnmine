@@ -7,6 +7,9 @@ api-version: '1.21.11'
 description: One shared mine for the whole server, fresh each dawn.
 authors: [DurdeuVlad]
 permissions:
+  dawnmine.use:
+    description: Use /dawnmine and go into the mine.
+    default: true
   dawnmine.admin:
-    description: Generate, reset and check the mine.
+    description: Create, reset and check the mine, link the lodestone, change settings.
     default: op

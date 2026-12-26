@@ -1,27 +1,42 @@
 package com.dwurdy.dawnmine.paper;
 
-import com.dwurdy.dawnmine.cave.CheckpointSites;
-import io.papermc.paper.command.brigadier.BasicCommand;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
+import com.dwurdy.dawnmine.generation.HubBuilder;
+import java.time.ZonedDateTime;
+import java.util.List;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.entity.Player;
+import org.bukkit.DyeColor;
+import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.event.world.WorldInitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** The Paper plugin: a test build with the mine's world, its caves and a reset. */
-@SuppressWarnings("UnstableApiUsage")
-public final class DawnminePlugin extends JavaPlugin implements Listener, BasicCommand {
+/** The Paper plugin: puts the parts together and gives them their ticks. */
+public final class DawnminePlugin extends JavaPlugin implements Listener {
+    static final String ADMIN = "dawnmine.admin";
+
+    private Settings settings;
     private MineRun run;
+    private Travel travel;
+    private DailyReset schedule;
+    private SafeZones zones;
+    private Rules rules;
 
     @Override
     public void onEnable() {
+        settings = new Settings(this);
         run = new MineRun(this);
-        getServer().getPluginManager().registerEvents(this, this);
-        registerCommand("dawnmine", this);
-        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1, 1);
+        travel = new Travel(this, run);
+        schedule = new DailyReset(this, run, settings);
+        zones = new SafeZones(run, travel);
+        rules = new Rules(run, zones, schedule, settings);
+        for (Listener listener : List.of(this, travel, rules)) {
+            getServer().getPluginManager().registerEvents(listener, this);
+        }
+        registerCommand("dawnmine", new DawnmineCommand(this, run, travel, schedule, settings));
     }
 
     /** The plugin is enabled before worlds are made, so every chunk of the mine passes through the populator. */
@@ -32,44 +47,93 @@ public final class DawnminePlugin extends JavaPlugin implements Listener, BasicC
         }
     }
 
-    Location surface(Player player) {
-        Location bed = player.getRespawnLocation();
-        return bed != null ? bed : Bukkit.getWorlds().getFirst().getSpawnLocation();
+    @EventHandler
+    public void onServerLoad(ServerLoadEvent event) {
+        if (run.world() == null) {
+            getSLF4JLogger().error("The mine's world is missing, so the mine stays closed. Restart the server; if "
+                    + "this stays, another plugin or a data pack replaces the dimension dawnmine:mine.");
+            return;
+        }
+        travel.load();
+        if (settings.flag("autoSetup") && run.status() == MineRun.Status.UNINITIALIZED) {
+            getSLF4JLogger().info("autoSetup is on and this server has no mine yet: creating it.");
+            run.start(MineRun.Work.GENERATE);
+        }
+        Bukkit.getScheduler().runTaskTimer(this, this::tick, 1, 1);
+    }
+
+    private void tick() {
+        run.tick();
+        if (Bukkit.getCurrentTick() % 10 == 0) {
+            zones.clear();
+        }
+        if (Bukkit.getCurrentTick() % 20 == 0) {
+            travel.findCheckpoints();
+            schedule.evaluate(ZonedDateTime.now(settings.resetZone()));
+        }
     }
 
     @Override
-    public void execute(CommandSourceStack source, String[] args) {
-        String verb = args.length == 0 ? "status" : args[0];
-        var sender = source.getSender();
-        switch (verb) {
-            case "enter" -> {
-                if (!(source.getExecutor() instanceof Player player)) {
-                    sender.sendPlainMessage("Only a player can enter the mine.");
-                } else if (!run.open()) {
-                    sender.sendPlainMessage("The mine is closed while a new one is made.");
-                } else {
-                    CheckpointSites.Site first = run.terrain().checkpoints.sites().getFirst();
-                    player.teleportAsync(new Location(run.world(), first.x() + 0.5, first.y() + 1, first.z() + 0.5));
-                }
-            }
-            case "leave" -> {
-                if (source.getExecutor() instanceof Player player && player.getWorld().equals(run.world())) {
-                    player.teleportAsync(surface(player));
-                }
-            }
-            case "generate", "reset", "verify" -> {
-                if (!sender.hasPermission("dawnmine.admin")) {
-                    sender.sendPlainMessage("You may not do that.");
-                } else if (run.busy()) {
-                    sender.sendPlainMessage("Busy: " + run.describe());
-                } else {
-                    run.start(MineRun.Work.valueOf(verb.toUpperCase(java.util.Locale.ROOT)));
-                    sender.sendPlainMessage("Started: " + verb);
-                }
-            }
-            default -> sender.sendPlainMessage(run.describe() + ", world "
-                    + (run.world() == null ? "MISSING" : run.world().getName() + " y " + run.world().getMinHeight()
-                    + ".." + run.world().getMaxHeight()));
+    public void onDisable() {
+        if (run != null) {
+            run.save();
         }
+    }
+
+    Settings settings() {
+        return settings;
+    }
+
+    Travel travel() {
+        return travel;
+    }
+
+    Rules rules() {
+        return rules;
+    }
+
+    /** Sends everybody out and builds a new mine. {@code why} starts the sentence staff read. */
+    void reset(String why) {
+        tellStaff(why + " started; the mine is closed until the new one is ready.");
+        run.world().getPlayers().forEach(player -> {
+            player.sendPlainMessage("The Dawnmine is resetting for a new day. You are taken to the surface with "
+                    + "everything you carry.");
+            travel.leave(player);
+        });
+        run.reset();
+    }
+
+    /** A new mine is complete: finish what is not a block, then tell everybody. */
+    void opened(long seconds) {
+        writeHubSigns();
+        tellStaff("The new mine is ready after " + seconds + " seconds.");
+        Bukkit.getServer().sendPlainMessage(
+                "A new Dawnmine is open: fresh caves, ores and chests. '/dawnmine enter' takes you there.");
+    }
+
+    private void writeHubSigns() {
+        for (HubBuilder.HubSign text : HubBuilder.SIGNS) {
+            var block = run.world().getBlockAt(text.pos().x(), text.pos().y(), text.pos().z());
+            if (!(block.getState() instanceof Sign sign)) {
+                getSLF4JLogger().warn("There is no sign in the hub at {}", text.pos());
+                continue;
+            }
+            for (Side side : Side.values()) {
+                for (int i = 0; i < text.lines().size(); i++) {
+                    sign.getSide(side).line(i, Component.text(text.lines().get(i)));
+                }
+                sign.getSide(side).setColor(DyeColor.WHITE);
+                sign.getSide(side).setGlowingText(true);
+            }
+            sign.setWaxed(true);
+            sign.update(true, false);
+        }
+    }
+
+    /** Players with the staff permission, and the log. */
+    void tellStaff(String message) {
+        getSLF4JLogger().info(message);
+        Bukkit.getOnlinePlayers().stream().filter(player -> player.hasPermission(ADMIN))
+                .forEach(player -> player.sendPlainMessage("[Dawnmine] " + message));
     }
 }

@@ -3,8 +3,11 @@ package com.dwurdy.dawnmine.paper;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -22,30 +25,43 @@ import org.bukkit.generator.LimitedRegion;
 import org.bukkit.generator.WorldInfo;
 
 /**
- * The current run: its seed, its terrain, and the work that changes the world. A reset gives the mine a new
- * seed and rewrites the chunks that exist; chunks nobody generated yet simply come out of the new seed.
+ * The current run: its seed, its terrain, what happened in it, and the work that changes the world. A reset
+ * gives the mine a new seed and rewrites every chunk. All of it is in {@code run.yml}, so a server that stops
+ * halfway goes on where it was.
  */
 final class MineRun {
     static final NamespacedKey MINE = new NamespacedKey("dawnmine", "mine");
-    static final int RADIUS = 64;
-    private static final int CHUNKS = 4 * RADIUS * RADIUS;
     /** Chunks being loaded or compared in the background at once. */
     private static final int WINDOW = 24;
     private static final long TICK_BUDGET_NANOS = 15_000_000L;
 
     enum Work { NONE, GENERATE, RESET, VERIFY }
 
+    enum Status { UNINITIALIZED, PREPARING, RESETTING, READY }
+
     /** The changes a chunk needs, worked out off the server thread. */
     private record Restored(Chunk chunk, int[] at, BlockData[] to, int mismatches) { }
 
     private final DawnminePlugin plugin;
     private final File file;
+    private Status status;
     private long seed;
+    private int radius;
+    /** What the current work covers: also the outer chunks of a wider mine that a smaller one replaces. */
+    private int sweep;
+    private String lastDue;
+    private String schedule;
+    /** Checkpoints somebody reached in this run; everybody can travel to them. */
+    private final Set<String> found = new LinkedHashSet<>();
+    /** Things that happen once per run, by name. */
+    private final Set<String> claims = new HashSet<>();
+    private boolean dirty;
     private volatile CompletableFuture<MineTerrain> terrain;
 
     private Work work = Work.NONE;
     private int cursor;
     private int finished;
+    private int told;
     private final ArrayDeque<CompletableFuture<Restored>> window = new ArrayDeque<>();
     private Restored applying;
     private int applied;
@@ -58,30 +74,44 @@ final class MineRun {
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "run.yml");
         YamlConfiguration saved = YamlConfiguration.loadConfiguration(file);
+        status = Status.valueOf(saved.getString("status", "UNINITIALIZED"));
         seed = saved.contains("seed") ? saved.getLong("seed") : new Random().nextLong();
-        if (saved.getBoolean("resetting")) {
-            work = Work.RESET;
+        radius = saved.getInt("radius", plugin.settings().number("mineRegionRadiusChunks"));
+        sweep = saved.getInt("sweep", radius);
+        lastDue = saved.getString("lastDue", "");
+        schedule = saved.getString("schedule", "");
+        found.addAll(saved.getStringList("checkpoints"));
+        claims.addAll(saved.getStringList("claims"));
+        if (status == Status.PREPARING || status == Status.RESETTING) {
+            work = status == Status.RESETTING ? Work.RESET : Work.GENERATE;
             cursor = finished = saved.getInt("cursor");
             startedNanos = System.nanoTime();
         }
         plan();
-        save();
     }
 
     private void plan() {
         long planned = seed;
-        terrain = CompletableFuture.supplyAsync(() -> new MineTerrain(planned, RADIUS));
+        int size = radius;
+        terrain = CompletableFuture.supplyAsync(() -> new MineTerrain(planned, size));
         terrain.exceptionally(t -> {
             plugin.getSLF4JLogger().error("Planning the mine of seed {} failed", planned, t);
             return null;
         });
     }
 
-    private void save() {
+    void save() {
+        dirty = false;
         YamlConfiguration out = new YamlConfiguration();
+        out.set("status", status.name());
         out.set("seed", seed);
-        out.set("resetting", work == Work.RESET);
-        out.set("cursor", finished);
+        out.set("radius", radius);
+        out.set("sweep", sweep);
+        out.set("cursor", work == Work.VERIFY ? 0 : finished);
+        out.set("lastDue", lastDue);
+        out.set("schedule", schedule);
+        out.set("checkpoints", List.copyOf(found));
+        out.set("claims", List.copyOf(claims));
         try {
             out.save(file);
         } catch (IOException e) {
@@ -93,21 +123,76 @@ final class MineRun {
         return Bukkit.getWorld(MINE);
     }
 
+    Status status() {
+        return status;
+    }
+
     boolean busy() {
         return work != Work.NONE;
     }
 
+    /** Players may be inside: the run is finished and its plan is in memory. */
     boolean open() {
-        return work != Work.RESET && terrain.isDone() && !terrain.isCompletedExceptionally();
+        return status == Status.READY && planned();
     }
 
+    boolean planned() {
+        return terrain.isDone() && !terrain.isCompletedExceptionally();
+    }
+
+    /** Only when {@link #planned}: otherwise this waits for the plan. */
     MineTerrain terrain() {
         return terrain.join();
     }
 
+    int percent() {
+        return (int) (100L * finished / chunks());
+    }
+
+    private int chunks() {
+        return 4 * sweep * sweep;
+    }
+
     String describe() {
-        return "seed " + seed + ", " + (terrain.isDone() ? "planned" : "planning") + ", work " + work
-                + (busy() ? " " + finished + "/" + CHUNKS : "");
+        return "Run: seed " + seed + ", radius " + radius + " chunks, " + status
+                + (busy() ? ", " + work + " " + finished + "/" + chunks() + " chunks" : "");
+    }
+
+    /** The last scheduled reset that was used, as local time, or "" before the first. */
+    String lastDue() {
+        return lastDue;
+    }
+
+    String schedule() {
+        return schedule;
+    }
+
+    void noteDue(String due, String at) {
+        lastDue = due;
+        schedule = at;
+        save();
+    }
+
+    Set<String> found() {
+        return found;
+    }
+
+    /** True the first time in this run. */
+    boolean find(String checkpoint) {
+        boolean first = found.add(checkpoint);
+        dirty |= first;
+        return first;
+    }
+
+    boolean claimed(String what) {
+        return claims.contains(what);
+    }
+
+    /** True the first time in this run. */
+    boolean claim(String what) {
+        boolean first = claims.add(what);
+        dirty |= first;
+        return first;
     }
 
     /** Fills chunks as the server generates them, on the server's own worker threads. */
@@ -136,31 +221,54 @@ final class MineRun {
         };
     }
 
+    /** Begins the first mine, or a check of the current one against its plan. */
     void start(Work next) {
-        if (next == Work.RESET) {
-            Collection<Player> inside = world().getPlayers();
-            for (Player player : inside) {
-                player.teleportAsync(plugin.surface(player));
-            }
-            seed = new Random().nextLong();
-            plan();
+        if (next == Work.GENERATE) {
+            status = Status.PREPARING;
         }
         work = next;
-        cursor = finished = 0;
+        sweep = radius;
+        begin();
+    }
+
+    /** Replaces the mine by a new one. The caller has sent the players away. */
+    void reset() {
+        status = Status.RESETTING;
+        work = Work.RESET;
+        seed = new Random().nextLong();
+        int wanted = plugin.settings().number("mineRegionRadiusChunks");
+        sweep = Math.max(radius, wanted);
+        radius = wanted;
+        found.clear();
+        claims.clear();
+        plan();
+        begin();
+    }
+
+    private void begin() {
+        window.clear();
+        applying = null;
+        cursor = finished = told = 0;
         blocksChanged = mismatches = busiestNanos = 0;
         startedNanos = System.nanoTime();
         save();
     }
 
     void tick() {
+        if (dirty && Bukkit.getCurrentTick() % 100 == 0) {
+            save();
+        }
         if (work == Work.NONE || !terrain.isDone()) {
             return;
         }
         if (terrain.isCompletedExceptionally()) {
             return; // stays locked; the failure is in the log
         }
+        if (work == Work.RESET && someoneInside()) {
+            return;
+        }
         long began = System.nanoTime();
-        while (window.size() < WINDOW && cursor < CHUNKS) {
+        while (window.size() < WINDOW && cursor < chunks()) {
             window.add(read(cursor++));
         }
         while (System.nanoTime() - began < TICK_BUDGET_NANOS) {
@@ -182,16 +290,51 @@ final class MineRun {
             finished++;
         }
         busiestNanos = Math.max(busiestNanos, System.nanoTime() - began);
-        if (finished == CHUNKS) {
-            plugin.getSLF4JLogger().info(
-                    "{} done: {} chunks in {} s, {} blocks changed, {} mismatches, busiest tick {} ms", work, CHUNKS,
-                    (System.nanoTime() - startedNanos) / 1_000_000_000L, blocksChanged, mismatches,
-                    busiestNanos / 1_000_000L);
-            work = Work.NONE;
-            save();
-        } else if (work == Work.RESET && Bukkit.getCurrentTick() % 100 == 0) {
+        if (finished == chunks()) {
+            finish();
+            return;
+        }
+        if (work != Work.VERIFY && percent() >= told + 25) {
+            told = percent() / 25 * 25;
+            plugin.tellStaff((work == Work.RESET ? "The reset" : "The first mine") + " is " + told + "% done.");
+        }
+        if (status != Status.READY && Bukkit.getCurrentTick() % 100 == 0) {
             save();
         }
+    }
+
+    private void finish() {
+        long seconds = (System.nanoTime() - startedNanos) / 1_000_000_000L;
+        plugin.getSLF4JLogger().info(
+                "{} done: {} chunks in {} s, {} blocks changed, {} mismatches, busiest tick {} ms", work, chunks(),
+                seconds, blocksChanged, mismatches, busiestNanos / 1_000_000L);
+        if (work == Work.VERIFY) {
+            plugin.tellStaff("Check done: " + (mismatches == 0 ? "every block is as planned."
+                    : mismatches + " blocks differ from the plan. Blocks that players mined count too."));
+        }
+        boolean opened = status != Status.READY;
+        work = Work.NONE;
+        status = Status.READY;
+        save();
+        if (opened) {
+            plugin.opened(seconds);
+        }
+    }
+
+    /** A new mine is built only when the old one is empty. Somebody on the death screen is not in the way. */
+    private boolean someoneInside() {
+        List<Player> inside = world().getPlayers().stream().filter(player -> !player.isDead()).toList();
+        if (inside.isEmpty()) {
+            return false;
+        }
+        if (Bukkit.getCurrentTick() % 20 == 0) {
+            inside.forEach(plugin.travel()::leave);
+        }
+        if (Bukkit.getCurrentTick() % 1200 == 0) {
+            plugin.tellStaff("The reset waits: these players could not be moved out of the mine: "
+                    + String.join(", ", inside.stream().map(Player::getName).toList()) + ".");
+        }
+        return true;
     }
 
     /** Things players left behind, and what is inside containers, belong to the old run. */
@@ -223,12 +366,14 @@ final class MineRun {
     }
 
     private CompletableFuture<Restored> read(int index) {
-        int chunkX = index % (2 * RADIUS) - RADIUS;
-        int chunkZ = index / (2 * RADIUS) - RADIUS;
-        boolean generate = work == Work.GENERATE;
+        int chunkX = index % (2 * sweep) - sweep;
+        int chunkZ = index / (2 * sweep) - sweep;
         MineTerrain mine = terrain.join();
-        return world().getChunkAtAsync(chunkX, chunkZ, generate).thenCompose(chunk -> {
-            if (chunk == null || generate) {
+        boolean onlyGenerate = work == Work.GENERATE;
+        // A reset also makes the chunks that are missing, for example after the mine got wider.
+        boolean mayGenerate = onlyGenerate || work == Work.RESET && mine.contains(chunkX, chunkZ);
+        return world().getChunkAtAsync(chunkX, chunkZ, mayGenerate).thenCompose(chunk -> {
+            if (chunk == null || onlyGenerate) {
                 return CompletableFuture.completedFuture(new Restored(null, new int[0], null, 0));
             }
             ChunkSnapshot before = chunk.getChunkSnapshot(false, false, false);

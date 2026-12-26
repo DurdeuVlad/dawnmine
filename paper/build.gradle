@@ -27,12 +27,18 @@ sourceSets.main.java {
     srcDir modJava
     include 'com/dwurdy/dawnmine/paper/**'
     include 'com/dwurdy/dawnmine/cave/**'
+    include 'com/dwurdy/dawnmine/generation/HubBuilder.java'
     include 'com/dwurdy/dawnmine/generation/OreRarity.java'
+    include 'com/dwurdy/dawnmine/generation/SegmentGeometry.java'
+    include 'com/dwurdy/dawnmine/protection/CombatPolicy.java'
+    include 'com/dwurdy/dawnmine/run/ResetSchedule.java'
     include 'com/dwurdy/dawnmine/census/CensusSnapshot.java'
     include 'com/dwurdy/dawnmine/census/CellSet.java'
     include 'com/dwurdy/dawnmine/topology/**'
     exclude 'com/dwurdy/dawnmine/topology/MineTopology.java'
     exclude 'com/dwurdy/dawnmine/topology/TopologyProfiles.java'
+    // The plugin has a small one of its own.
+    exclude { it.file == new File(modJava, 'com/dwurdy/dawnmine/generation/SegmentGeometry.java') }
 }
 
 processResources {

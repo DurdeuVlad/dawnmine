@@ -3,7 +3,7 @@
   "generator": {
     "type": "minecraft:flat",
     "settings": {
-      "biome": "minecraft:the_void",
+      "biome": "dawnmine:mine",
       "features": false,
       "lakes": false,
       "structure_overrides": [],

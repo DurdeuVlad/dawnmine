@@ -10,7 +10,10 @@ import com.dwurdy.dawnmine.cave.LayerRock;
 import com.dwurdy.dawnmine.cave.LootSites;
 import com.dwurdy.dawnmine.cave.OreField;
 import com.dwurdy.dawnmine.cave.OreRock;
+import com.dwurdy.dawnmine.generation.HubBuilder;
 import com.dwurdy.dawnmine.generation.OreRarity;
+import com.dwurdy.dawnmine.generation.SegmentGeometry;
+import com.dwurdy.dawnmine.topology.TopoBounds;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -19,9 +22,12 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -31,7 +37,7 @@ import org.bukkit.block.data.BlockData;
 /**
  * Every block of one run's mine, as a pure function of its seed. World generation and the daily reset both
  * ask this class, so a restored chunk is the same as a freshly generated one. The order of the steps is the
- * mod's ({@code CaveTerrain.carve}): rock, caves, water, stairs, ore, landmarks, loot, lamps, checkpoints.
+ * mod's ({@code CaveTerrain.carve}): rock, caves, water, stairs, ore, landmarks, loot, lamps, checkpoints, hub.
  */
 final class MineTerrain {
     static final int MIN_Y = -160;
@@ -39,6 +45,7 @@ final class MineTerrain {
     private static final List<String> TIERS = List.of("upper", "middle", "chaos", "nether");
 
     private static final BlockData AIR = Material.AIR.createBlockData();
+    private static final BlockData CAVE_AIR = Material.CAVE_AIR.createBlockData();
     private static final BlockData BEDROCK = Material.BEDROCK.createBlockData();
     private static final BlockData STONE = Material.STONE.createBlockData();
     private static final BlockData WATER = Material.WATER.createBlockData();
@@ -56,11 +63,15 @@ final class MineTerrain {
     private final LayerRock layerRock;
     private final OreField ore;
     private final BlockData[] oreBlocks;
+    private final Set<Material> ores = EnumSet.noneOf(Material.class);
     private final Landmarks landmarks;
     private final BlockData[] landmarkBlocks;
     private final LootSites loot;
     private final LampTrails lamps;
     private final BlockData[] checkpointBlocks;
+    private final Map<Long, List<HubBlock>> hub = new HashMap<>();
+
+    private record HubBlock(int y, BlockData block) { }
 
     /** Plans the whole mine; takes seconds, so never call it on the server thread. */
     MineTerrain(long seed, int radiusChunks) {
@@ -72,6 +83,7 @@ final class MineTerrain {
         oreBlocks = new BlockData[ore.oreCount()];
         for (int i = 0; i < oreBlocks.length; i++) {
             oreBlocks[i] = Bukkit.createBlockData(ore.ore(i).id());
+            ores.add(oreBlocks[i].getMaterial());
         }
         landmarks = Landmarks.plan(stack, seed);
         landmarkBlocks = parse(landmarks.palette());
@@ -79,15 +91,32 @@ final class MineTerrain {
         checkpointBlocks = parse(checkpoints.palette());
         loot = LootSites.plan(stack, landmarks, seed);
         lamps = LampTrails.plan(stack, landmarks, loot, checkpoints);
+        for (var step : HubBuilder.build(bounds()).operations()) {
+            BlockData block = step.kind() == SegmentGeometry.BlockKind.OPEN ? CAVE_AIR : block(step.blockId());
+            hub.computeIfAbsent(CaveStack.key(step.position().x(), step.position().z()), k -> new ArrayList<>())
+                    .add(new HubBlock(step.position().y(), block));
+        }
+    }
+
+    /** One of the ores this mine is made with, so players may mine it. */
+    boolean isOre(Material block) {
+        return ores.contains(block);
     }
 
     boolean contains(int chunkX, int chunkZ) {
         return chunkX >= -radiusChunks && chunkX < radiusChunks && chunkZ >= -radiusChunks && chunkZ < radiusChunks;
     }
 
-    /** The blocks of a chunk inside the mine, indexed by {@link #index}. */
+    /** The blocks of a chunk, indexed by {@link #index}; plain stone outside the mine. */
     BlockData[] chunk(int chunkX, int chunkZ) {
         BlockData[] blocks = new BlockData[256 * HEIGHT];
+        if (!contains(chunkX, chunkZ)) {
+            for (int i = 0; i < blocks.length; i++) {
+                int y = i % HEIGHT;
+                blocks[i] = y == 0 || y == HEIGHT - 1 ? BEDROCK : STONE;
+            }
+            return blocks;
+        }
         Map<Long, int[]> oreColumns = ore.forChunk(chunkX, chunkZ).byColumn();
         for (int dz = 0; dz < 16; dz++) {
             for (int dx = 0; dx < 16; dx++) {
@@ -145,6 +174,9 @@ final class MineTerrain {
         }
         // Checkpoint pads go last so nothing above can break one.
         edits(out, base, checkpoints.columns().get(key), checkpointBlocks);
+        for (HubBlock block : hub.getOrDefault(key, List.of())) {
+            set(out, base, block.y(), block.block());
+        }
         int edge = radiusChunks * 16;
         if (x == -edge || x == edge - 1 || z == -edge || z == edge - 1) {
             java.util.Arrays.fill(out, base, base + HEIGHT, BEDROCK);
@@ -192,8 +224,18 @@ final class MineTerrain {
         return blocks;
     }
 
+    private TopoBounds bounds() {
+        int edge = radiusChunks * 16;
+        return new TopoBounds(-edge, MIN_Y, -edge, edge - 1, MIN_Y + HEIGHT - 1, edge - 1);
+    }
+
+    /** The mod is written for 1.21.1; Minecraft 1.21.9 renamed the chain. */
+    private static BlockData block(String state) {
+        return Bukkit.createBlockData(state.replace("minecraft:chain[", "minecraft:iron_chain["));
+    }
+
     private static BlockData[] parse(List<String> palette) {
-        return palette.stream().map(Bukkit::createBlockData).toArray(BlockData[]::new);
+        return palette.stream().map(MineTerrain::block).toArray(BlockData[]::new);
     }
 
     /** One weighted ore table per layer from the mod's own catalogue, without ores this server doesn't have. */
