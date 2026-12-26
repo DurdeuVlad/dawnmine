@@ -39,8 +39,10 @@ final class Travel implements Listener {
     private static final String WELCOME = "Welcome to the Dawnmine! Today's run is shared with everyone. "
             + "Your private Dispatch barrel is on the west side of the hub; the lodestone on the "
             + "north side takes you back to the surface ('/dawnmine leave' works anywhere). "
-            + "Follow the lamps from the Mine Gate: every trail ends at a staircase down. "
+            + "Go through the Mine Gate: ";
+    private static final String LAMPS = "every trail of lamps ends at a staircase down. "
             + "Below the first layer there are no lamps, so bring torches.";
+    private static final String NO_LAMPS = "there are no lamps in the caves, so bring torches.";
     private static final float EAST = -90;
     private static final int COOLDOWN_TICKS = 40;
     private static final double REACH = 6;
@@ -102,7 +104,7 @@ final class Travel implements Listener {
         }
         TopoPos hub = HubLayout.LANDING;
         go(player, new Location(run.world(), hub.x() + 0.5, hub.y(), hub.z() + 0.5, EAST, 0),
-                () -> (WELCOME + " " + wayDown(player)).trim());
+                () -> (WELCOME + (run.terrain().stack.layout().lampTrails() ? LAMPS : NO_LAMPS) + " " + wayDown(player)).trim());
     }
 
     /** Moves a player to a place in the mine and remembers where they came from. */

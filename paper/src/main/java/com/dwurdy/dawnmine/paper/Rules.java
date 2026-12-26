@@ -56,7 +56,7 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.potion.PotionEffectTypeCategory;
+import org.bukkit.potion.PotionEffectType;
 
 /**
  * What players and monsters may do in the mine: the mod's {@code MineProtectionEvents}, with every rule that a
@@ -313,8 +313,8 @@ final class Rules implements Listener {
         }
     }
 
-    private static boolean isHarmful(org.bukkit.potion.PotionEffectType type) {
-        return type.getCategory() == PotionEffectTypeCategory.HARMFUL;
+    private static boolean isHarmful(PotionEffectType type) {
+        return type.getEffectCategory() == PotionEffectType.Category.HARMFUL;
     }
 
     /** Remembers a shot fired out of a safe zone: it counts as fired from there wherever it lands. */
