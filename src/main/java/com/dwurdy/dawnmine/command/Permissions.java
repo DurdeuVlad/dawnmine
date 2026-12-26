@@ -4,7 +4,9 @@ import com.dwurdy.dawnmine.Dawnmine;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.server.permission.PermissionAPI;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
@@ -29,6 +31,30 @@ public final class Permissions {
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener((PermissionGatherEvent.Nodes event) -> event.addNodes(ADMIN, ENTER, CHECKPOINT));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                (PlayerEvent.PlayerLoggedInEvent event) -> correctCommandList(event));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                (PlayerEvent.PlayerRespawnEvent event) -> correctCommandList(event));
+    }
+
+    /** Joining and respawning players got a command list by operator level, see {@link #check}. Send the
+     * right one where that differs. */
+    private static void correctCommandList(PlayerEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player
+                && isAdmin(player) != player.hasPermissions(Commands.LEVEL_GAMEMASTERS)) {
+            player.server.getCommands().sendCommands(player);
+        }
+    }
+
+    /**
+     * Asks the permissions mod, except while the player joins or respawns: Minecraft builds the command list
+     * before the player is in the world. LuckPerms may not know them yet, and an exception there would keep
+     * them off the server.
+     */
+    private static boolean check(ServerPlayer player, PermissionNode<Boolean> node) {
+        return player.isAddedToLevel()
+                ? PermissionAPI.getPermission(player, node)
+                : node.getDefaultResolver().resolve(player, player.getUUID());
     }
 
     /** A player's own node decides. The console, command blocks and '/execute as' from either go by
@@ -40,14 +66,14 @@ public final class Permissions {
     }
 
     public static boolean isAdmin(ServerPlayer player) {
-        return PermissionAPI.getPermission(player, ADMIN);
+        return check(player, ADMIN);
     }
 
     public static boolean mayEnter(ServerPlayer player) {
-        return PermissionAPI.getPermission(player, ENTER);
+        return check(player, ENTER);
     }
 
     public static boolean mayTravel(ServerPlayer player) {
-        return PermissionAPI.getPermission(player, CHECKPOINT);
+        return check(player, CHECKPOINT);
     }
 }
