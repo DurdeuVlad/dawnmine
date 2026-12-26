@@ -19,6 +19,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
  */
 public final class DawnmineConfig {
     public static final ForgeConfigSpec SPEC;
+    /** {@link #SPEC} as Forge gets it, so that the file is read and written safely. */
+    public static final SafeConfigSpec FILE;
 
     /** Hard safety bounds for the optional Netherrack setting. See Decision.md. */
     public static final int NETHERRACK_INTERVAL_MIN = 256;
@@ -311,6 +313,7 @@ public final class DawnmineConfig {
 
         builder.pop();
         SPEC = builder.build();
+        FILE = new SafeConfigSpec(SPEC);
     }
 
     private DawnmineConfig() {}
