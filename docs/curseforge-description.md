@@ -1,4 +1,4 @@
-![Dawnmine](https://media.forgecdn.net/attachments/2449/840/banner-png.png)
+![Dawnmine](https://media.forgecdn.net/attachments/2500/255/dawnmine-banner-versions-png.png)
 
 **Dawnmine gives your whole server one shared mine that is rebuilt every dawn.** Players right-click a lodestone and arrive in a mine in its own dimension. Everyone online explores the same mine that day: four layers deep, with your pack's ores in the walls, mobs that get stronger the deeper you go, guarded vaults, and one boss at the bottom. At 06:00 everyone is moved out with their gear and a brand new mine is built.
 
