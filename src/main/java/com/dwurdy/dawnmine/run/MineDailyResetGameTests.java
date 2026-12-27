@@ -470,7 +470,8 @@ public final class MineDailyResetGameTests {
             helper.assertValueEqual(DawnmineConfig.resetWarningMinutes(), List.of(10, 2),
                     "valid warning list did not persist");
         } finally {
-            DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").set(before);
+            com.dwurdy.dawnmine.config.RecentChanges.set(DawnmineConfig.SPEC,
+                    DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes"), before);
             DawnmineConfig.<List<? extends Integer>>value("resetWarningMinutes").save();
         }
         helper.succeed();

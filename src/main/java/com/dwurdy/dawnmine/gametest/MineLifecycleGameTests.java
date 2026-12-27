@@ -313,7 +313,8 @@ public class MineLifecycleGameTests {
         helper.assertValueEqual(DawnmineConfig.<Integer>value("netherrackColumnInterval").get(), 512,
                 "config set did not persist to the config value");
         // restore the pre-test value for repeatability
-        DawnmineConfig.<Integer>value("netherrackColumnInterval").set(beforeInterval);
+        com.dwurdy.dawnmine.config.RecentChanges.set(DawnmineConfig.SPEC,
+                    DawnmineConfig.<Integer>value("netherrackColumnInterval"), beforeInterval);
         DawnmineConfig.<Integer>value("netherrackColumnInterval").save();
         // invalid types rejected
         RecordingSource badBool = new RecordingSource();
