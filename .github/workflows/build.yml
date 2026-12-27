@@ -32,6 +32,21 @@ jobs:
         working-directory: paper
         run: ../gradlew build
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - name: Servers start with, without and again with the Paper plugin
+        working-directory: paper
+        run: |
+          jar=$(ls build/libs/dawnmine-paper-*.jar)
+          PORT=25601 JAVA=$JAVA_HOME_21_X64/bin/java ./remove-plugin-test.sh 1.21.11 "$jar" & old=$!
+          PORT=25603 JAVA=$JAVA_HOME_25_X64/bin/java ./remove-plugin-test.sh 26.3 "$jar" & new=$!
+          wait $old && wait $new
+
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:

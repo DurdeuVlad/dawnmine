@@ -44,7 +44,8 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
         encounters = new Encounters(this, run, zones, tuning);
         loot = new LootChests(run, encounters, tuning);
         foreman = new Foreman(run, encounters, settings);
-        for (Listener listener : List.of(this, travel, rules, dispatch, encounters, loot, foreman)) {
+        for (Listener listener : List.of(this, new Uninstall(getSLF4JLogger()), travel, rules, dispatch, encounters,
+                loot, foreman)) {
             getServer().getPluginManager().registerEvents(listener, this);
         }
         registerCommand("dawnmine", new DawnmineCommand(this, run, travel, schedule));

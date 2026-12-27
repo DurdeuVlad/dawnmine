@@ -1,7 +1,8 @@
 # Dawnmine for Paper
 
 The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
-Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed. **Not released yet.**
+Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed.
+This is a beta.
 
 ## Set it up
 
@@ -12,6 +13,12 @@ Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing in
 
 `/dawnmine help` lists every command. `dawnmine.enter` lets players in and
 `dawnmine.checkpoint` lets them travel to checkpoints (both on by default); `dawnmine.admin` is for staff.
+
+## Take it away again
+
+Stop the server and take the jar out of `plugins/`. The mine's world stays on the disk, and the plugin finds it again
+if you put it back. After version 1.1.0, Paper 1.21.11 doesn't start without the plugin ("Failed to load
+datapacks"): put in 1.1.1 or newer, start and stop the server once, then take it away.
 
 ## Change the rules
 
@@ -36,9 +43,13 @@ Minecraft logs a line for each monster with a name that dies. `log-named-deaths:
 ## How it works
 
 It is a Gradle build of its own that shares the cave planner (`cave/`, `topology/`, `OreRarity`) and the ore,
-monster and loot data with the mod, so a seed gives the same caves in both. It uses only Paper's public API.
+monster and loot data with the mod, so a seed gives the same caves in both. It uses only Paper's
+public API, except in `Uninstall`, which keeps the mine out of `level.dat`.
 
     cd paper && ../gradlew build      # paper/build/libs/dawnmine-paper-<version>.jar
+    ./remove-plugin-test.sh 1.21.11 build/libs/dawnmine-paper-<version>.jar   # real servers, with and without it
+
+Its version is `paper_plugin_version` in `gradle.properties`.
 
 | Part | How |
 |---|---|

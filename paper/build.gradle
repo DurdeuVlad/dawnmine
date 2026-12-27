@@ -1,4 +1,4 @@
-// The Paper plugin. A build of its own: it needs neither NeoForge nor Minecraft's internals, only
+// The Paper plugin. A build of its own: it needs neither NeoForge nor Minecraft's code, only
 // Paper's public API, plus the cave planner it shares with the mod (plain Java, no Minecraft imports).
 plugins {
     id 'java'
@@ -8,7 +8,7 @@ def modProperties = new Properties()
 file('../gradle.properties').withInputStream { modProperties.load(it) }
 
 group = modProperties.mod_group_id
-version = modProperties.mod_version
+version = modProperties.paper_plugin_version
 
 repositories {
     mavenCentral()
