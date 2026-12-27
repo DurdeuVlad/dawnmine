@@ -68,7 +68,18 @@ legacyForge {
     }
 }
 
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+    config "${mod_id}.mixins.json"
+}
+
+jar {
+    manifest.attributes 'MixinConfigs': "${mod_id}.mixins.json"
+}
+
 dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
     // Plain JUnit for the deterministic topology module: pure JVM tests that
     // need no running game (GameTest covers live-server behavior).
     testImplementation platform('org.junit:junit-bom:5.10.2')

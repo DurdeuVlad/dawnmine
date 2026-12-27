@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts a real dedicated server from the official installer with the release jar,
 # begins a mine, and stops while the mine is being built. This runs the shipped file on
-# Minecraft's obfuscated names, which the development runs do not.
+# Minecraft's obfuscated names, which the development runs do not. Then it removes Dawnmine
+# and checks that the world still opens.
 #
 # Usage: server-boot.sh <forge|neoforge> <loader-version> <dawnmine-jar>
 set -euo pipefail
@@ -66,4 +67,8 @@ test $STOPPED = 1 || { echo 'FAIL: the server did not stop within two minutes'; 
 if grep -E '(ERROR|Exception).*dawnmine|dawnmine.*(ERROR|Exception)' logs/latest.log; then
   echo 'FAIL: errors that name dawnmine in the server log'; exit 1
 fi
+
+rm mods/dawnmine-*.jar
+(sleep 5; echo stop) | timeout 480 ./run.sh nogui > without.out 2>&1 || true
+grep -qF 'Done (' without.out || { tail -60 without.out; echo 'FAIL: the world does not open without Dawnmine'; exit 1; }
 echo "PASS: ${LOADER} ${MC}-${VERSION}"
