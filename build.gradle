@@ -68,6 +68,14 @@ legacyForge {
     }
 }
 
+mixin {
+    config "${mod_id}.mixins.json"
+}
+
+jar {
+    manifest.attributes 'MixinConfigs': "${mod_id}.mixins.json"
+}
+
 dependencies {
     // Plain JUnit for the deterministic topology module: pure JVM tests that
     // need no running game (GameTest covers live-server behavior).

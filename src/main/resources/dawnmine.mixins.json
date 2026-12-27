@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.dwurdy.dawnmine.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "LevelDataMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
