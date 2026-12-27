@@ -55,6 +55,7 @@ public class Dawnmine {
 
     public Dawnmine(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, DawnmineConfig.SPEC);
+        modEventBus.addListener(com.dwurdy.dawnmine.config.RecentChanges::onReload);
         DawnmineWorldgen.register(modEventBus);
         MineProtectionEvents.register();
         MineEncounterManager.register();

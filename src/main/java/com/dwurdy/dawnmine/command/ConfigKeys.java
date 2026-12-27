@@ -2,6 +2,7 @@ package com.dwurdy.dawnmine.command;
 
 import com.dwurdy.dawnmine.cave.MineLayout;
 import com.dwurdy.dawnmine.config.DawnmineConfig;
+import com.dwurdy.dawnmine.config.RecentChanges;
 import com.dwurdy.dawnmine.protection.BlockList;
 import com.dwurdy.dawnmine.protection.PvpRule;
 import com.dwurdy.dawnmine.run.ResetDays;
@@ -98,7 +99,7 @@ public final class ConfigKeys {
         public void reset() { store(backing.getDefault()); }
 
         private void store(Object value) {
-            backing.set(value);
+            RecentChanges.set(DawnmineConfig.SPEC, backing, value);
             save.run();
         }
 
