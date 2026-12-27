@@ -40,6 +40,7 @@ Permissions: `dawnmine.enter`, `dawnmine.checkpoint` and `dawnmine.admin`.
 - **Players on other versions** can join through ViaVersion and ViaBackwards. Tested with 1.20.4 and 1.21.1 on a 1.21.11 server.
 - **This is a beta.** It was tested with up to 20 bot players at once, and not yet by a group of real people. Try it on a copy of your server first, and tell us what you find.
 - **No integration with other mods or plugins.** The [Dawnmine mod](https://www.curseforge.com/minecraft/mc-mods/dawnmine) for NeoForge and Forge adds the ores, monsters and structures of other mods to the mine. The plugin has the vanilla ones. The mod and the plugin build the same mine, and most pictures here were taken with the mod.
+- **You can take it away again:** stop the server and remove the jar. Your other worlds are not touched.
 - **A reset** takes about 100 seconds on four cores and works in small steps of about 15 ms per tick, so the rest of the server plays on.
 
 ***
