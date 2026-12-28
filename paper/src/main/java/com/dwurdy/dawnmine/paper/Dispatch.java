@@ -26,7 +26,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * The Foreman's Dispatch: private storage that outlives every run, one file per player in
- * {@code plugins/Dawnmine/dispatch}. It opens in the hub, on a checkpoint pad and at the surface exit.
+ * {@code plugins/DawnmineLite/dispatch}. It opens in the hub, on a checkpoint pad and at the surface exit.
  */
 final class Dispatch implements Listener {
     private static final int SLOTS = 54;

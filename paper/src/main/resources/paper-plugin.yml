@@ -1,4 +1,4 @@
-name: Dawnmine
+name: DawnmineLite
 version: '${version}'
 main: com.dwurdy.dawnmine.paper.DawnminePlugin
 bootstrapper: com.dwurdy.dawnmine.paper.DawnmineBootstrap

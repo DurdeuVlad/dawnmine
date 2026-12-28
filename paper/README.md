@@ -1,6 +1,6 @@
-# Dawnmine for Paper
+# Dawnmine Lite
 
-The Dawnmine as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
+Dawnmine Lite is the [Dawnmine mod](../README.md) as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
 Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed.
 This is a beta.
 
@@ -14,6 +14,13 @@ This is a beta.
 `/dawnmine help` lists every command. `dawnmine.enter` lets players in and
 `dawnmine.checkpoint` lets them travel to checkpoints (both on by default); `dawnmine.admin` is for staff.
 
+## Coming from 1.1.0 or 1.1.1
+
+Up to 1.1.1 the plugin was called Dawnmine. Stop the server, take the old `dawnmine-paper` jar out of `plugins/`, put
+the `dawnmine-lite` jar in and start it. The plugin renames its folder `plugins/Dawnmine` to `plugins/DawnmineLite`, so
+the mine, the settings and the private storage stay. Commands and permissions are the same. If the old jar is
+still there, Dawnmine Lite stays off and says so in the log.
+
 ## Take it away again
 
 Stop the server and take the jar out of `plugins/`. The mine's world stays on the disk, and the plugin finds it again
@@ -24,8 +31,8 @@ datapacks"): put in 1.1.1 or newer, start and stop the server once, then take it
 
 | What | Where |
 |---|---|
-| Reset days, time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, what monsters drop, the Foreman, mineshafts, the size and layout of the mine | `plugins/Dawnmine/config.yml` or `/dawnmine config set <name> <value>` |
-| Ores, monsters, their strength, chest loot | `/dawnmine config ore`, `density`, `mobs`, `difficulty`, `loot`; saved in `plugins/Dawnmine/overrides.yml` |
+| Reset days, time and warnings, PvP, blocks players can break or place, explosions, checkpoints, storage, what monsters drop, the Foreman, mineshafts, the size and layout of the mine | `plugins/DawnmineLite/config.yml` or `/dawnmine config set <name> <value>` |
+| Ores, monsters, their strength, chest loot | `/dawnmine config ore`, `density`, `mobs`, `difficulty`, `loot`; saved in `plugins/DawnmineLite/overrides.yml` |
 
 The names, values and defaults are the mod's: see [docs/settings.md](../docs/settings.md). In `config.yml` they have
 no groups, and `structureSites` takes only `minecraft:mineshaft=<count>`.
@@ -46,8 +53,8 @@ It is a Gradle build of its own that shares the cave planner (`cave/`, `topology
 monster and loot data with the mod, so a seed gives the same caves in both. It uses only Paper's
 public API, except in `Uninstall`, which keeps the mine out of `level.dat`.
 
-    cd paper && ../gradlew build      # paper/build/libs/dawnmine-paper-<version>.jar
-    ./remove-plugin-test.sh 1.21.11 build/libs/dawnmine-paper-<version>.jar   # real servers, with and without it
+    cd paper && ../gradlew build      # paper/build/libs/dawnmine-lite-<version>.jar
+    ./remove-plugin-test.sh 1.21.11 build/libs/dawnmine-lite-<version>.jar   # real servers, with and without it
 
 Its version is `paper_plugin_version` in `gradle.properties`.
 

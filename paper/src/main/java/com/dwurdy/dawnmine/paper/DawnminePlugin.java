@@ -33,6 +33,10 @@ public final class DawnminePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        if (!OldName.settle(this)) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         settings = new Settings(this);
         tuning = new Tuning(this);
         run = new MineRun(this);

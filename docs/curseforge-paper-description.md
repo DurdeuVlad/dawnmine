@@ -1,4 +1,4 @@
-**Dawnmine gives your whole server one shared mine that is rebuilt every dawn, and this is the plugin version: players need nothing installed.** Everyone explores the same mine that day, in a world of its own: four layers deep, with ores in the walls, monsters that get stronger the deeper you go, guarded chests, and one boss at the bottom. At 06:00 everyone is moved out with their gear and a brand new mine is built.
+**Dawnmine Lite gives your whole server one shared mine that is rebuilt every dawn. It is the plugin version of the Dawnmine mod: players need nothing installed.** Everyone explores the same mine that day, in a world of its own: four layers deep, with ores in the walls, monsters that get stronger the deeper you go, guarded chests, and one boss at the bottom. At 06:00 everyone is moved out with their gear and a brand new mine is built.
 
 Your overworld stays whole: players dig in the mine, and the mine comes back.
 
@@ -39,7 +39,7 @@ Permissions: `dawnmine.enter`, `dawnmine.checkpoint` and `dawnmine.admin`.
 - **Needs Paper** or a server based on it, not Spigot. One jar runs on Paper 1.21.11, 26.1.2 and 26.3.
 - **Players on other versions** can join through ViaVersion and ViaBackwards. Tested with 1.20.4 and 1.21.1 on a 1.21.11 server.
 - **This is a beta.** It was tested with up to 20 bot players at once, and not yet by a group of real people. Try it on a copy of your server first, and tell us what you find.
-- **No integration with other mods or plugins.** The [Dawnmine mod](https://www.curseforge.com/minecraft/mc-mods/dawnmine) for NeoForge and Forge adds the ores, monsters and structures of other mods to the mine. The plugin has the vanilla ones. The mod and the plugin build the same mine, and most pictures here were taken with the mod.
+- **No integration with other mods or plugins.** The [Dawnmine mod](https://www.curseforge.com/minecraft/mc-mods/dawnmine) for NeoForge and Forge adds the ores, monsters and structures of other mods to the mine. Dawnmine Lite has the vanilla ones. The mod and the plugin build the same mine, and most pictures here were taken with the mod.
 - **You can take it away again:** stop the server and remove the jar. Your other worlds are not touched.
 - **A reset** takes about 100 seconds on four cores and works in small steps of about 15 ms per tick, so the rest of the server plays on.
 
