@@ -1,12 +1,13 @@
 # Dawnmine Lite
 
-Dawnmine Lite is the [Dawnmine mod](../README.md) as a plugin for Paper servers: one shared mine for everybody, new every day. One jar for
-Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing installed.
+Dawnmine Lite is the [Dawnmine mod](../README.md) as a plugin for Paper servers: one shared mine for
+everybody, new every day. One jar for Paper 1.21.11 (Java 21), 26.1.2 and 26.3 (both Java 25). Players need nothing
+installed.
 This is a beta.
 
 ## Set it up
 
-1. Put the jar in `plugins/` and start the server.
+1. Get the jar from [CurseForge](https://www.curseforge.com/minecraft/bukkit-plugins/dawnmine-lite), put it in `plugins/` and start the server.
 2. Run `/dawnmine setup initialize`. The mine is built in the background, which takes 5 to 10 minutes on four
    cores, and everybody is told when it opens.
 3. For a way in without a command, look at a lodestone in the overworld and run `/dawnmine teleporter bind`.
