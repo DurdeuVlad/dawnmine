@@ -18,7 +18,9 @@ public final class DawnmineBootstrap implements PluginBootstrap {
         context.getLifecycleManager().registerEventHandler(LifecycleEvents.DATAPACK_DISCOVERY, event -> {
             try {
                 URI pack = getClass().getResource("/mine_pack").toURI();
-                event.registrar().discoverPack(pack, "mine", options -> options.autoEnableOnServerStart(true));
+                // Without autoEnableOnServerStart: the server switches a new pack on by itself, and Paper 1.21.11
+                // crashes at the start when two plugins ask for it.
+                event.registrar().discoverPack(pack, "mine");
             } catch (URISyntaxException | IOException e) {
                 throw new IllegalStateException("The mine's data pack could not be read from the plugin jar", e);
             }

@@ -43,10 +43,10 @@ trap '' PIPE
 
 cp "$jar" plugins/dawnmine.jar
 start with-the-plugin
-grep -q 'Enabling Dawnmine' with-the-plugin.log
+grep -q 'Enabling DawnmineLite' with-the-plugin.log
 mv plugins/dawnmine.jar dawnmine.jar.away
 start without-the-plugin
-if grep -q 'Enabling Dawnmine' without-the-plugin.log; then echo "FAILED: the plugin was still there"; exit 1; fi
+if grep -q 'Enabling DawnmineLite' without-the-plugin.log; then echo "FAILED: the plugin was still there"; exit 1; fi
 mv dawnmine.jar.away plugins/dawnmine.jar
 start with-the-plugin-again
 if grep -E "world is missing|could not be left out" ./*.log; then exit 1; fi

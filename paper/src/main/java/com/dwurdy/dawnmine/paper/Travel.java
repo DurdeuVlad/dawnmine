@@ -466,7 +466,7 @@ final class Travel implements Listener {
             return;
         }
         if (run.status() == MineRun.Status.UNINITIALIZED && player.hasPermission("dawnmine.admin")) {
-            tellOnce(player, SETUP_HINTED, "Dawnmine is installed, but this server has no mine yet. "
+            tellOnce(player, SETUP_HINTED, "Dawnmine Lite is installed, but this server has no mine yet. "
                     + "'/dawnmine setup initialize' creates it.");
         } else if (run.status() == MineRun.Status.READY && player.hasPermission(ENTER)) {
             tellOnce(player, HINTED, "This server has a Dawnmine: one mine shared by everyone, new "

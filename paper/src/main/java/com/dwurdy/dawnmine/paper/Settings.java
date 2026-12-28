@@ -18,7 +18,7 @@ import org.bukkit.Tag;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Every rule a server owner can change, in {@code plugins/Dawnmine/config.yml} and with
+ * Every rule a server owner can change, in {@code plugins/DawnmineLite/config.yml} and with
  * {@code /dawnmine config}. Names, values and defaults are the mod's, so a guide for one fits the other.
  */
 final class Settings {
@@ -141,7 +141,7 @@ final class Settings {
 
     private void save() {
         YamlConfiguration out = new YamlConfiguration();
-        out.options().setHeader(List.of("Dawnmine settings. Also in game: /dawnmine config",
+        out.options().setHeader(List.of("Dawnmine Lite settings. Also in game: /dawnmine config",
                 "After editing this file by hand, run /dawnmine config reload."));
         for (Key key : KEYS.values()) {
             out.set(key.name(), values.get(key.name()));
