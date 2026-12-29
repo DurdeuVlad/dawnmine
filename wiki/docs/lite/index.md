@@ -1,5 +1,5 @@
 ---
-title: The plugin for Paper
+title: Dawnmine Lite, the plugin for Paper
 description: Dawnmine Lite is the same mine as a plugin. Set it up, and what is different.
 keywords: [lite, paper, plugin, spigot, purpur, bukkit, viaversion, 1.21.11, 26.1.2, 26.3, beta]
 ---
