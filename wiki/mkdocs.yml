@@ -64,3 +64,5 @@ nav:
       - For modpack makers: servers/modpacks.md
   - Dawnmine Lite:
       - Set up the Paper plugin: lite/index.md
+  - Versions:
+      - Version history: history.md

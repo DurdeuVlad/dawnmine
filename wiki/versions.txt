@@ -1,0 +1,111 @@
+# The page "Version history" (/history/) is made from this file, newest version first.
+#
+#   = version | date | Minecraft versions        leave the date empty before the release:
+#                                                the version stays hidden until its tag exists
+#   ~ one sentence about it       & what a player has to do, such as "Server and players need it."
+#   + new     * changed     ! fixed, so the versions below can still have it
+#   ? above the first version: a problem the newest version still has
+#
+#   [1.20.1]       right after the sign: only on this Minecraft version
+#   [since 1.2.0]  versions before 1.2.0 did not have this problem
+#   | nolink       at the end of a = line: GitHub shows no release page for it
+#
+# Facts come from the release notes. Write for players, in plain words.
+
+name Dawnmine
+main 1.21.1
+
+? [1.21.1] Two settings changed by command within half a second: one of them can go back to its old value. Wait a second between two commands.
+? [1.20.1] A world does not open after the mod is removed from it. Keep the mod in for now.
+
+= 1.1.2 | 2026-12-26 | 1.20.1
+! [1.20.1] An edit of `dawnmine-server.toml` was undone when the server stopped right after you saved, or when the editor or SFTP program replaced the file.
+! [1.20.1] A typing mistake in that file reset the settings below it. Now the last working ones stay, and your text is kept as `dawnmine-server-1.toml.bak`.
+
+= 1.1.1 | 2026-12-26 | 1.20.1
+! [1.20.1] Settings could go back to their defaults when you saved the file while the server ran, or at the first start after an update. The old ones are in `<world>/serverconfig/dawnmine-server-1.toml.bak`.
+
+= 1.1.0 | 2026-12-26 | 1.21.1 1.20.1
+~ Almost everything can be changed without editing files.
++ `/dawnmine config` shows and changes every setting in the game.
++ PvP can be on or off for each layer.
++ You choose which blocks can be broken and placed in the mine.
++ The Foreman's health, damage and crew can be set.
++ The shape of the mine can be set: size, staircases, caves, landmarks, crates, patrols and lamp trails.
++ `resetDays`, `mobDrops`, `checkpointTravel` and `dispatchRows`.
++ Permission nodes for staff, for entering and for checkpoints.
+! After `mineRegionRadiusChunks` was changed, the next setup or reset failed.
+! Buckets could be used in the mine.
+! About 1 reset in 700 failed.
+! Piglins killed the Foreman.
+! [1.20.1] A setting changed by command on a busy server could reset all settings.
+
+= 1.0.2 | 2026-12-25 | 1.21.1
+! [1.21.1] After a world moved from 1.20.1 to 1.21.1 there were two Foremen, and old monsters of the mine stayed through every reset.
+
+= 1.0.1 | 2026-12-25 | 1.21.1 1.20.1
+~ The first version for Minecraft 1.20.1, with everything from 1.0.0. It needs Forge 47.1.10 or newer.
+! [1.21.1] Dispatch lockers lost item counts and enchantments when a world moved from 1.20.1 to 1.21.1.
+
+= 1.0.0 | 2026-12-23 | 1.21.1
++ The spawner rooms of Valhelsia Structures really appear.
+* The default list of structures only holds what fits into a mine.
+! If blocks filled your return spot, you could come back inside them.
+! The server could hang at "Saving worlds" when it stopped.
+
+= 0.9.1 | 2026-12-22 | 1.21.1
++ Better crates in the Middle Descent.
+! If you entered while standing on grass, a path, a slab, snow or glass, you came back in a cave or at the world spawn.
+! Leaving the mine paused the server for 1 to 4 seconds.
+! The status showed the wrong time for the last reset.
+
+= 0.9.0 | 2026-12-22 | 1.21.1
++ Lamp trails lead to the staircases in the Upper Galleries.
++ `/dawnmine checkpoints` tells you the way to the stairs.
++ `/dawnmine progression`.
++ A calmer start, and piglin rooms with crossbows.
+! One player on the death screen kept the mine closed for everyone.
+! All layers turned into grey stone after the first reset.
+! You could see the sky underground.
+! Piglin brutes and hoglins turned into their zombie forms, and the zombified patrols were peaceful.
+! The setup froze the server for up to 10 seconds, used a lot of memory and could hang at the stop.
+
+= 0.7.2 | 2026-12-22 | 1.21.1
++ The Foreman, the boss of the mine.
++ Ores of other mods, found by the tag `c:ores`.
++ Hints when you join and when you die, support for grave mods, and `autoSetup`.
+! Ores in caves could not be mined ("Only generated mine ores can be mined here").
+! The setup stopped without the mods of Rustic Craft 2.
+! All chests were empty if an optional mod was missing.
+! One item of a removed mod locked the Dispatch for everyone.
+! The setup froze the server for 15 seconds.
+
+= 0.7.1 | 2026-12-21 | 1.21.1
+! [since 0.7.0] Mineshafts were only a short piece of rail. Now they are full networks.
+
+= 0.7.0 | 2026-12-21 | 1.21.1
++ A checkpoint at every staircase, 24 per run, with a barrel and a lodestone.
++ A new hub.
++ Buildings of structure mods stand in the mine again.
+! Changing the reset time to a time that had passed reset the mine at once.
+! After a restart the entrance closed for two and a half minutes.
+
+= 0.6.1 | 2026-11-29 | 1.21.1
+! There was no mine at all in packs with Create Nuclear.
+
+= 0.6.0 | 2026-11-16 | 1.21.1
++ The nether layer, rarer ores, chests, and monsters that get harder with depth.
+! Loot in chests was broken.
+! A layer could be out of reach.
+
+= 0.5.0 | 2026-11-09 | 1.21.1
++ Checkpoints, landmarks, the Dispatch and monster levels.
+
+= 0.4.0 | 2026-11-06 | 1.21.1
++ Structure mods are optional.
+
+= 0.3.0 | 2026-11-06 | 1.21.1
++ Real caves, and the name Dawnmine.
+
+= 0.2.0 | 2026-11-03 | 1.21.1
++ The first stable version. The mod was called Public Mines then, and its command was `/publicmine`.
