@@ -1,0 +1,77 @@
+/* How Dawnmine looks: a shaft going down. Dawn at the top, timber beams and
+   lantern light, then stone, deepslate, blackstone and netherrack. */
+@font-face{font-family:Heading;src:url(fonts/alfa-slab-one.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Body;src:url(fonts/nunito-sans.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:Mono;src:url(fonts/jetbrains-mono.woff2) format("woff2");font-display:swap}
+:root{
+  color-scheme:dark;
+  --bg:#1f1812;
+  --panel:#30251b;
+  --raised:#483626;
+  --deep:#130e0a;
+  --ink:#fff3df;
+  --soft:#d4c0a3;
+  --link:#ffc46b;
+  --mark:#ff9d2e;      /* the lantern */
+  --on-mark:#251303;
+  --good:#9ed36a;
+  --bad:#ff8b6b;
+  --c:#7a5732;         /* timber; every layer sets its own */
+  --heading:Heading,Rockwell,Georgia,serif;
+  --body:Body,"Segoe UI",system-ui,sans-serif;
+  --mono:Mono,Consolas,monospace;
+  --cut:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);
+  --cut-small:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px);
+}
+.bar{background:#1a120b;border-bottom:6px solid #7a5732;height:66px;box-shadow:inset 0 -2px #43301c}
+h1,h2,h3{letter-spacing:.005em}
+.home{font-size:24px}
+.top{position:relative}
+.top h1{font-size:clamp(34px,4.3vw,54px)}
+.text h2{font-size:28px}.text h3{font-size:21px}
+.side summary{font-size:18px;padding-top:16px}.toc b{font-size:16px}
+th{font-size:16px}
+kbd{font:700 15px/1 var(--mono)}
+.card b,.admonition-title{font-size:19px}.answer h3{font-size:22px;line-height:1.15}
+.next a{font-size:20px}.search li b{font-size:18px}
+.side{border-right:6px solid #43301c}
+.text .setting h3{font-size:17px;color:var(--link)}
+
+/* A layer, as a band of its own rock */
+.rock{--r1:#77736c;--r2:#6b6761;background-color:var(--r1);background-image:conic-gradient(from 90deg at 50% 50%,var(--r2) 25%,transparent 0 50%,var(--r2) 0 75%,transparent 0);background-size:64px 64px}
+.upper{--r1:#5d5952;--r2:#57534d}
+.middle{--r1:#3c3c45;--r2:#37373f}
+.chaos{--r1:#28222e;--r2:#241e29}
+.nether{--r1:#561c1c;--r2:#4e1919}
+
+/* Front page */
+.dawn{background:linear-gradient(#26345f 0,#7d4a6e 38%,#e0744a 74%,#ffc266 100%);padding:clamp(36px,6vw,84px) clamp(16px,5vw,72px) clamp(56px,7vw,96px);position:relative;overflow:hidden}
+.dawn::after{content:"";position:absolute;right:9%;bottom:-88px;width:176px;height:176px;background:#fff0b3;box-shadow:0 0 0 16px #ffdf8a80,0 0 0 44px #ffdf8a40}
+.dawn>*{position:relative;z-index:1;max-width:760px}
+.dawn h1{font-size:clamp(42px,6.4vw,86px);line-height:.98;text-shadow:0 3px #301a35}
+.dawn p{font-size:20px;text-shadow:0 1px 2px #20152c}
+.dawn .for{font-size:16px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-block:24px}
+.dawn .button:not(.quiet){background:#1a120b;color:#ffc46b}
+.dawn .quiet{background:#fff3df;color:#251303}.dawn .button{text-shadow:none}
+.ground{height:26px;background:#6f9b3c;border-bottom:14px solid #6d4a2b}
+.shaft{display:block;margin:0}
+.stratum{display:grid;grid-template-columns:104px minmax(0,1.05fr) minmax(0,1fr);gap:clamp(14px,3vw,44px);align-items:center;color:#fff;text-decoration:none;padding:0 clamp(16px,4vw,56px) 0 0;min-height:270px;border-bottom:6px solid #0005}
+.stratum:hover h2{text-decoration:underline;text-decoration-thickness:4px}
+.stratum .y{align-self:stretch;border-right:10px solid #7a5732;display:flex;flex-direction:column;justify-content:space-between;padding:16px 12px 16px 0;text-align:right;font:14px var(--mono);color:#e8d9c1;background:#0003}
+.stratum h2{font-size:clamp(28px,3.4vw,46px);margin:0}
+.stratum p{margin:8px 0 14px;font-size:18px;max-width:32em}
+.stratum .pic{align-self:stretch;min-height:100%;object-fit:cover;width:100%;height:100%;max-height:300px}
+.ores{display:flex;flex-wrap:wrap;gap:8px}
+.ores img{display:block}
+
+/* Layer pages */
+.layer{color:#fff;padding:clamp(26px,4vw,52px) var(--side) clamp(22px,3vw,36px);border-bottom:8px solid #7a5732}
+.layer h1{font-size:clamp(38px,5.4vw,70px)}
+.layer p{font-size:19px;max-width:40em;margin:10px 0 16px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 10px;margin:0 0 6px;padding:0;list-style:none}
+.facts li{background:#130e0acc;padding:6px 14px;clip-path:var(--cut-small);font-size:16px}
+td:has(>.block){white-space:normal}td>.block{vertical-align:-10px;margin-right:12px}
+.lv{font-weight:800;white-space:nowrap}.lv.y{color:#ffe14d}.lv.g{color:#ffb02e}.lv.r{color:#ff7b6b}
+@media(max-width:860px){.stratum{grid-template-columns:64px minmax(0,1fr);padding-right:16px}.stratum .pic{grid-column:2;grid-row:1;max-height:190px;min-height:0}.stratum>div:nth-child(2){grid-column:2;padding-bottom:24px}.stratum .y{grid-row:1/3;font-size:12px;padding-right:7px}.stratum{align-items:start;row-gap:16px}.dawn::after{right:-30px;opacity:.6}}
+@media(max-width:560px){.home{font-size:17px!important}.links .get{padding-inline:10px}}

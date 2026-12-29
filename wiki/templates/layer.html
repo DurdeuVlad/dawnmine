@@ -1,0 +1,8 @@
+{% extends "main.html" %}
+{% block hero %}{% set l = data.layer[page.meta.layer] %}
+<header class="layer rock {{ l.id }}">
+  <h1>{{ l.name }}</h1>
+  <p>{{ page.meta.description }}</p>
+  <ul class="facts"><li>y {{ l.top }} to {{ l.bottom }}</li><li>Monsters level {{ l.levels }}</li><li>{{ l.light }}</li></ul>
+</header>
+{% endblock %}

@@ -1,0 +1,66 @@
+# Dawnmine wiki. How it is built: README.md in this folder.
+site_name: Dawnmine Wiki
+site_description: Layers, ores, mobs, the Foreman and all settings of the shared daily mine Dawnmine for Minecraft.
+site_url: https://durdeuvlad.github.io/dawnmine/
+docs_dir: docs
+site_dir: site
+strict: true
+
+theme:
+  name: null
+  custom_dir: shell/theme
+  static_templates: [404.html]
+
+hooks: [shell/hooks.py]
+
+extra:
+  data_module: dawnmine_data.py
+  brand:
+    name: Dawnmine
+    theme_colour: "#1a120b"
+    heading_font: fonts/alfa-slab-one.woff2
+    picture: shots/02-gate.webp
+    search_hint: Foreman, diamonds, reset time...
+    runs_on: "A mod for NeoForge 1.21.1 and Forge 1.20.1, and as Dawnmine Lite a plugin for Paper. Players install nothing."
+    download: https://www.curseforge.com/minecraft/mc-mods/dawnmine
+    source: https://github.com/DurdeuVlad/dawnmine
+    issues: https://github.com/DurdeuVlad/dawnmine/issues
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: "#"
+      toc_depth: 2-3
+
+validation:
+  links:
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Go mining:
+      - Your first trip: play/start.md
+      - Checkpoints and stairs: play/checkpoints.md
+      - Your private storage: play/dispatch.md
+      - The daily reset: play/reset.md
+      - Dying in the mine: play/death.md
+      - Beat the Foreman: play/foreman.md
+      - Player commands: play/commands.md
+      - Questions and problems: faq.md
+  - The four layers:
+      - "@layers"
+      - Monster levels: layers/monsters.md
+  - Run a server:
+      - Set it up: servers/index.md
+      - A way in without commands: servers/entrance.md
+      - All settings: servers/settings.md
+      - Ores, monsters and loot: servers/content.md
+      - PvP and building: servers/pvp.md
+      - Staff commands: servers/commands.md
+      - When something is stuck: servers/repair.md
+      - For modpack makers: servers/modpacks.md
+  - Dawnmine Lite:
+      - The plugin for Paper: lite/index.md
