@@ -1,0 +1,63 @@
+# What the game data does not say in words. Ores, monsters and loot come from
+# the released data files.
+- id: upper
+  name: Upper Galleries
+  slug: upper-galleries
+  top: 100
+  bottom: 24
+  light: Lamps lead to the stairs
+  short: Wide stone caverns around the camp. Coal, copper and iron for everybody.
+  text: Stone caverns around the mining camp, with coal, copper and iron in the walls. The place to start.
+  rock: "8a867e"
+  shot: 05-upper
+  shots: [[05-upper, "The Upper Galleries, a few steps from the camp."], [09-copper, "Copper and coal, close to the entrance."]]
+  tips:
+    - Follow the lamps from the Mine Gate. Each trail of lamps ends at a staircase down.
+    - A stone pickaxe takes everything here.
+    - One zombie with friends is still dangerous without armour. Fight in a tunnel, not in the open cave.
+- id: middle
+  name: Middle Descent
+  slug: middle-descent
+  top: 18
+  bottom: -26
+  light: No lamps, bring torches
+  short: Dark deepslate halls. Gold, redstone and lapis, and the first raiders.
+  text: Deepslate halls without lamps. Gold, redstone and lapis, and monsters that wear armour.
+  rock: "505058"
+  shot: 11-checkpoint
+  shots: [[11-checkpoint, "A checkpoint at the foot of a staircase: storage barrel, lodestone and light."]]
+  tips:
+    - Stop at the checkpoint and put your finds away before you walk on.
+    - An iron pickaxe takes everything here.
+    - Vindicators hit hard. Keep a shield up and fight one at a time.
+- id: chaos
+  name: Chaos Depths
+  slug: chaos-depths
+  top: -30
+  bottom: -58
+  light: No lamps, bring torches
+  short: Low black halls. Diamonds and emeralds, blazes and wither skeletons.
+  text: Low halls of blackstone and quartz. Diamonds and emeralds are here, and so are blazes and wither skeletons.
+  rock: "332c39"
+  shot: 04-diamonds
+  shots: [[04-diamonds, "Diamonds in the wall of the Chaos Depths."], [07-blaze, "Chests stand where the monsters are."], [08-emeralds, "Emeralds, one of the rarest finds."]]
+  tips:
+    - Come as a group from here on. One player holds the monsters while another mines.
+    - Go around a pillar to escape the fire of a blaze, then run at it.
+    - Bring a bucket of milk to drink. It ends the wither effect of the wither skeletons.
+- id: nether
+  name: Nether Layer
+  slug: nether-layer
+  top: -68
+  bottom: -92
+  light: No lamps, bring torches
+  short: The bottom. Quartz, ancient debris, and the Foreman in the widest cave.
+  text: Netherrack and basalt at the very bottom. Quartz, ancient debris, and one boss in the widest cavern.
+  rock: "6e2424"
+  shot: 06-nether
+  shots: [[06-nether, "The last layer looks like the Nether, but it is part of the mine."], [01-foreman, "The Foreman, the boss of this layer."]]
+  tips:
+    - Wear one piece of gold armour, so piglins leave you alone. Brutes and the Foreman do not care.
+    - A diamond pickaxe is needed for ancient debris.
+    - Zombified piglins fight you as a group. Step back into a corridor, so only one can reach you.
+    - Ask where the Foreman is with `/dawnmine status`.

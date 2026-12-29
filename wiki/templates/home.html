@@ -1,0 +1,21 @@
+{% extends "main.html" %}
+{% block kind %}wide{% endblock %}
+{% block hero %}
+<section class="dawn">
+  <h1>A new mine every morning.</h1>
+  <p>Your whole server shares one mine. Go down together, fill your bags, beat the Foreman. At 06:00 it is gone, and a new one is waiting.</p>
+  <p class="go"><a class="button" href="{{ 'play/start/'|url }}">Your first trip</a><a class="button quiet" href="{{ 'servers/'|url }}">Set up a server</a></p>
+  <p class="for">{{ config.extra.brand.runs_on }}</p>
+</section>
+<div class="ground"></div>
+<nav class="shaft" aria-label="The four layers">
+  {%- for l in data.layers %}
+  <a class="stratum rock {{ l.id }}" href="{{ ('layers/' ~ l.slug ~ '/')|url }}">
+    <span class="y"><span>y {{ l.top }}</span><span>y {{ l.bottom }}</span></span>
+    <div><h2>{{ l.name }}</h2><p>{{ l.short }}</p>
+    <span class="ores">{% for o in l.ores %}<img class="px" src="{{ ('icons/' ~ o.icon ~ '.png')|url }}" width="40" height="40" alt="{{ o.name }}" title="{{ o.name }}">{% endfor %}</span></div>
+    <img class="pic" src="{{ data.layer_picture(l)|url }}" alt="" loading="lazy" width="1280" height="720">
+  </a>
+  {%- endfor %}
+</nav>
+{% endblock %}
