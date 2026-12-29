@@ -4,6 +4,8 @@ A standalone server-side NeoForge mod that gives every player on the server **on
 
 The mine is a large procedurally generated expedition inside its own dimension (`dawnmine:mine`), enclosed in a bedrock shell. All online players share the same daily run: they explore caverns and mineshafts, mine the pack's ores, fight mobs that get stronger with depth, and choose when to bank or push deeper. Checkpoints provide safe travel and private persistent **Foreman's Dispatch** storage.
 
+**[Read the wiki](https://durdeuvlad.github.io/dawnmine/)**: how to survive the mine, and how to run it on a server.
+
 - **Shared run, one seed.** Everyone descends the same mine; it is fully prepared before the first player enters, without lagging the server.
 - **Deeper is richer and deadlier.** Four layers: Upper Galleries, Middle Descent, Chaos Depths, Nether Layer.
 - **Your pack's ores.** Vanilla ores plus the ores of every installed mod that uses the `c:ores` tags, layered by the pickaxe they need.
