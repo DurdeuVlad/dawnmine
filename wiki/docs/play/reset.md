@@ -6,6 +6,8 @@ keywords: [reset, dawn, "06:00", time, when, regenerate, evacuate, closed, warni
 
 Once a day the old mine is taken away and a new one is built. Normally that happens at **06:00** in the time of the server. The owner can choose another time, only some days of the week, or no reset at all.
 
+{{ picture("reset", "Everybody comes up with everything they carry.", "Three players carry full bags beside the village lodestone as the sun rises behind them.") }}
+
 ## Minute by minute
 
 | When | What happens |

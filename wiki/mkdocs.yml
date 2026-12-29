@@ -19,7 +19,7 @@ extra:
     name: Dawnmine
     theme_colour: "#1a120b"
     heading_font: fonts/alfa-slab-one.woff2
-    picture: shots/02-gate.webp
+    picture: pictures/dawn-hero.webp
     search_hint: Foreman, diamonds, reset time...
     runs_on: "A mod for NeoForge 1.21.1 and Forge 1.20.1, and as Dawnmine Lite a plugin for Paper. Players install nothing."
     download: https://www.curseforge.com/minecraft/mc-mods/dawnmine

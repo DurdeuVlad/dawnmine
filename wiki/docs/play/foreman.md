@@ -20,9 +20,11 @@ says where he is. He wakes when somebody comes within 28 blocks, and a bar with 
 
 | Move | What you see | What to do |
 |---|---|---|
-| Ground slam | The floor cracks in a circle of 5 blocks around him, for a second and a half | Run out of the circle. It hurts and throws you into the air |
+| Ground slam | A ring of glowing sparks on the floor, 5 blocks around him, for a second and a half | Run out of the circle. It hurts and throws you into the air |
 | Night shift | He calls miners when he has two thirds and one third of his health left | One player takes the miners, the others stay on him |
 | Pickaxe | He walks up to you and hits | Shield up, or keep moving |
+
+{{ picture("foreman-slam", "The glowing ring marks the ground slam. Get out of it before he strikes.", "Orange fragments trace a circle around the Foreman as three miners run past its edge.") }}
 
 More players mean more miners: one, plus one for each of you, up to six at a time.
 

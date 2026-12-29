@@ -18,6 +18,8 @@ This tells you the direction and distance to the nearest stairs, on every layer.
 
 ## Travel to one
 
+{{ picture("checkpoint", "Step on the lodestone once, and everybody can travel here.", "At the foot of stone stairs, a player steps on a patterned block set into a wooden floor beside lanterns and a barrel.") }}
+
 The first player who steps on a checkpoint opens it for the whole server. After that anybody can go there, also from the surface:
 
 ```text

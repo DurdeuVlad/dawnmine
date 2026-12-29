@@ -18,6 +18,8 @@ Right click it, or stand there and type `/dawnmine dispatch`.
 
 ## Use it like this
 
+{{ picture("dispatch", "What is in the barrel is safe, also when you die.", "A red-haired player holds raw gold over two diamonds at the mouth of an open barrel in a timber booth.") }}
+
 Walk down, fill your bags, stop at the next checkpoint and put everything away. If you die after that, you only lose what you picked up since.
 
 The owner of the server can make it smaller. Things in a row that was switched off are not lost. They come back when the row does.
