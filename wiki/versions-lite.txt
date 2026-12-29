@@ -1,0 +1,28 @@
+# The page "Version history" (/history/) is made from this file, newest version first.
+#
+#   = version | date | Minecraft versions        leave the date empty before the release:
+#                                                the version stays hidden until its tag exists
+#   ~ one sentence about it       & what a player has to do, such as "Server and players need it."
+#   + new     * changed     ! fixed, so the versions below can still have it
+#   ? above the first version: a problem the newest version still has
+#
+#   [1.20.1]       right after the sign: only on this Minecraft version
+#   [since 1.2.0]  versions before 1.2.0 did not have this problem
+#   | nolink       at the end of a = line: GitHub shows no release page for it
+#
+# Facts come from the release notes. Write for players, in plain words.
+
+name Dawnmine Lite
+about The plugin has the features of Dawnmine 1.1.0, but its own version numbers. The versions of the mod above do not apply to it. Every version so far is a beta. [Download it on CurseForge](https://www.curseforge.com/minecraft/bukkit-plugins/dawnmine-lite).
+game Paper
+id lite-
+tags no
+
+= 1.1.2 | 2026-12-29 | 1.21.11 26.1.2 26.3
+* The plugin is called Dawnmine Lite now. The folder becomes `plugins/DawnmineLite` by itself. Commands, permissions and the world stay the same.
+
+= 1.1.1 | 2026-12-28 | 1.21.11 26.1.2 26.3
+! [1.21.11] The server did not start any more once the plugin was removed. Rescue: put a newer version in, then start and stop the server once. After that you can remove it.
+
+= 1.1.0 | 2026-12-28 | 1.21.11 26.1.2 26.3
++ The first public version: the mine, the four layers, the Foreman, checkpoints, the Dispatch, resets and `/dawnmine config`, all without a mod for your players.
