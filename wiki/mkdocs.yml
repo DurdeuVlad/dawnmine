@@ -63,4 +63,4 @@ nav:
       - When something is stuck: servers/repair.md
       - For modpack makers: servers/modpacks.md
   - Dawnmine Lite:
-      - The plugin for Paper: lite/index.md
+      - Set up the Paper plugin: lite/index.md

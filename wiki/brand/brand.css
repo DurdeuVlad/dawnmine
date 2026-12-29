@@ -50,7 +50,7 @@ kbd{font:700 15px/1 var(--mono)}
 .dawn>*{position:relative;z-index:1;max-width:760px}
 .dawn h1{font-size:clamp(42px,6.4vw,86px);line-height:.98;text-shadow:0 3px #301a35}
 .dawn p{font-size:20px;text-shadow:0 1px 2px #20152c}
-.dawn .for{font-size:16px}
+.dawn .for{font-size:16px}.dawn .for a{color:inherit;font-weight:700;text-decoration:underline}
 .go{display:flex;flex-wrap:wrap;gap:12px;margin-block:24px}
 .dawn .button:not(.quiet){background:#1a120b;color:#ffc46b}
 .dawn .quiet{background:#fff3df;color:#251303}.dawn .button{text-shadow:none}
