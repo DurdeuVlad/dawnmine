@@ -4,14 +4,12 @@ description: The mine does not open, a reset stopped, or players are in the wron
 keywords: [stuck, repair, recover, failed, reset halted, not open, broken, crash, preparing, remove, uninstall]
 ---
 
-These two are always safe. They only touch the mine, never your world:
+The first says what is wrong, the second repairs it. Both only touch the mine:
 
 ```text
 /dawnmine recover check
 /dawnmine recover repair
 ```
-
-The first explains what is wrong, the second repairs it.
 
 | Problem | What to do |
 |---|---|
@@ -24,4 +22,4 @@ The first explains what is wrong, the second repairs it.
 | New mods, but no new ores | Restart the server. When the ores changed, a new mine is built by itself. |
 | My ore changes are gone | They need `/dawnmine config overrides save`. |
 
-Still stuck? Write to us on [GitHub](https://github.com/DurdeuVlad/dawnmine/issues) with the answer of `/dawnmine recover check` and the file `logs/latest.log`.
+Still stuck? Write on [GitHub](https://github.com/DurdeuVlad/dawnmine/issues) with the answer of `/dawnmine recover check` and the file `logs/latest.log`.

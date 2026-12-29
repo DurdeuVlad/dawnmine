@@ -22,9 +22,9 @@ For a Paper server see [Dawnmine Lite](../lite/index.md).
     /dawnmine setup initialize
     ```
 
-3. Wait 10 to 20 minutes. The mine is built in the background, and everybody is told when it opens.
+3. Wait 10 to 20 minutes. Everybody is told when the mine opens.
 
-Not sure what is missing? This lists every step with `[done]`, `[next]` or `[todo]` and the command for it:
+This lists every step with `[done]`, `[next]` or `[todo]` and the command for it:
 
 ```text
 /dawnmine setup guide
@@ -52,7 +52,7 @@ Without a permission mod, everybody may enter and operators from level 2 are sta
 | `dawnmine.checkpoint` | Travelling to checkpoints by command |
 | `dawnmine.admin` | All staff commands and settings |
 
-To keep new players out until they have earned it:
+To keep new players out:
 
 ```text
 /lp group default permission set dawnmine.enter false
@@ -60,4 +60,4 @@ To keep new players out until they have earned it:
 
 ## Singleplayer
 
-Works the same, and the owner of the world can run the setup even without cheats.
+The owner of the world can run the setup even without cheats.

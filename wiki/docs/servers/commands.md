@@ -4,7 +4,7 @@ description: Everything an operator can type.
 keywords: [admin, operator, command, reset now, setup, recover, rewards, overrides]
 ---
 
-They need operator level 2 or the permission `dawnmine.admin`, and work in the console too. [Player commands](../play/commands.md) are on another page.
+They need operator level 2 or the permission `dawnmine.admin`, and work in the console too. [Player commands](../play/commands.md)
 
 | Command | What it does |
 |---|---|

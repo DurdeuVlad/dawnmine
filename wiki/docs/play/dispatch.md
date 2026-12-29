@@ -4,7 +4,7 @@ description: The Foreman's Dispatch keeps your finds. Nobody else can open it, a
 keywords: [dispatch, storage, chest, bank, locker, barrel, save items, keep]
 ---
 
-The **Foreman's Dispatch** is a chest of your own with six rows, as big as a double chest. Only you see what is inside. It survives every reset.
+It has six rows, as many as a double chest.
 
 {{ shot("14-dispatch", "The Dispatch booth in the camp.") }}
 
@@ -20,6 +20,6 @@ Right click it, or stand there and type `/dawnmine dispatch`.
 
 {{ picture("dispatch", "What is in the barrel is safe, also when you die.", "A red-haired player holds raw gold over two diamonds at the mouth of an open barrel in a timber booth.") }}
 
-Walk down, fill your bags, stop at the next checkpoint and put everything away. If you die after that, you only lose what you picked up since.
+Put everything away at each checkpoint. If you die, you only lose what you picked up since.
 
-The owner of the server can make it smaller. Things in a row that was switched off are not lost. They come back when the row does.
+The owner of the server can make it smaller. Things in a row that was switched off come back when the row does.

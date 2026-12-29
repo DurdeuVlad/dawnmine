@@ -4,7 +4,7 @@ description: The one boss of the mine. Where he is, what he does, and what you g
 keywords: [boss, foreman, fight, slam, night shift, loot, reward, health, wither skeleton]
 ---
 
-He waits in the widest cavern of the [Nether Layer](../layers/nether-layer.md), once per mine. When he is beaten, he is gone until the next one.
+He waits in the widest cavern of the [Nether Layer](../layers/nether-layer.md), once per mine.
 
 {{ shot("01-foreman", "Bring friends. He grows with every player in the fight.") }}
 
@@ -44,13 +44,13 @@ For comparison, the Ender Dragon has 200. The owner of your server can change al
 ## Prepare
 
 - Diamond armour, a good sword, a bow and golden apples
-- Put your finds away at the last checkpoint, so you have nothing to lose
-- Fight in the middle of the cave, so you always have space to run out of the slam
+- Put your finds away at the last checkpoint
+- Fight in the middle of the cave, to have space to run out of the slam
 
 ## What you get
 
-**Everybody** who fought gets their own loot, straight into the inventory. Nobody has to share. Four draws from this list, and one from the second:
+**Everybody** who fought gets their own loot, straight into the inventory. Four draws from this list, and one from the second:
 
 {{ chest("gameplay/foreman") }}
 
-The last three belong to the one extra draw, so everybody gets one of them.
+The last three are the extra draw: everybody gets one of them.

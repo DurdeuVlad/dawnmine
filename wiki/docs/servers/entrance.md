@@ -21,7 +21,7 @@ Players who leave the mine arrive at the same stone, and can open their [private
 
 {{ picture("entrance", "An entrance in the middle of a village.", "Four lanterns surround a lodestone on a stone brick platform between village houses.") }}
 
-Build around it whatever you like. Dawnmine never changes blocks in your world. There is one entrance at a time. `/dawnmine teleporter unbind` removes the link, and players come out at the world spawn again.
+There is one entrance at a time. `/dawnmine teleporter unbind` removes the link, and players come out at the world spawn again.
 
 ## It does not bind?
 

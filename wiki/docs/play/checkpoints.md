@@ -26,14 +26,14 @@ The first player who steps on a checkpoint opens it for the whole server. After 
 /dawnmine checkpoint <id>
 ```
 
-`/dawnmine checkpoints` shows the names to put there. Press Tab to complete them.
+`/dawnmine checkpoints` shows the names.
 
-Checkpoints are found again every day, because the mine is a new one.
+Every new mine starts with no checkpoint found.
 
 ## It does not work?
 
 | What you see | Why |
 |---|---|
 | Nobody has reached a checkpoint yet | Be the first. Take the stairs. |
-| Travel by command is switched off | The owner of the server wants you to walk. The checkpoints themselves work. |
+| Travel by command is switched off | The owner wants you to walk. The checkpoints themselves work. |
 | You were just in a fight with a player | Wait 10 seconds, or use a lodestone. |

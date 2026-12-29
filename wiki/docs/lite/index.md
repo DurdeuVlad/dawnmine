@@ -1,10 +1,10 @@
 ---
 title: Dawnmine Lite, the plugin for Paper
-description: Dawnmine Lite is the same mine as a plugin. Set it up, and what is different.
+description: The same mine for servers without mods.
 keywords: [lite, paper, plugin, spigot, purpur, bukkit, viaversion, 1.21.11, 26.1.2, 26.3, beta]
 ---
 
-**Dawnmine Lite** brings the mine to servers without mods. Layers, checkpoints, the Foreman, the storage and the daily reset are the same.
+Layers, checkpoints, the Foreman, the storage and the daily reset are the same as in the mod.
 
 !!! warning "This is a beta"
     It was tested with up to 20 bots at once, and not yet by a large group of people. Try it on a copy of your server first.
@@ -48,7 +48,7 @@ If both files are there, Dawnmine Lite stays off and says so in the log.
 
 ## Remove it
 
-Stop the server and take the file out. Your other worlds are not touched. The world of the mine stays on the disk, and is found again if you put the plugin back.
+Stop the server and take the file out. The world of the mine stays on the disk, and is found again if you put the plugin back.
 
 !!! note "Only if you ran version 1.1.0"
     After that version, Paper 1.21.11 does not start without the plugin and says *Failed to load datapacks*. Put in a newer version, start and stop the server once, then remove it.

@@ -15,13 +15,13 @@ Ship a settings file with `autoSetup` turned on. Every new world then builds its
 | NeoForge 1.21.1 | `config/dawnmine-server.toml` |
 | Forge 1.20.1 | `defaultconfigs/dawnmine-server.toml` |
 
-The easiest way to make the file: start your pack once, set everything with `/dawnmine config set`, for example `/dawnmine config set autoSetup true`, and copy the file it wrote.
+To make the file, start your pack once, type `/dawnmine config set autoSetup true` and whatever else you want, and copy the file it wrote.
 
 Players still need a way in. They can type `/dawnmine enter`, and [`joinHint`](settings.md#joinhint) tells them so once.
 
 ## It fits to your pack
 
-- **Ores** of your mods are found by their tags and sorted by the pickaxe they need. Nothing stronger than diamond is placed, so your late game stays special.
+- **Ores** of your mods are found by their tags and sorted by the pickaxe they need. Nothing stronger than diamond is placed.
 - **Chests** can hold a few things from Create, Werewolves and some others, if they are installed.
 - **Born in Chaos** adds its monsters to the groups in the first three layers.
 - **Valhelsia Structures** and **YUNG's Better Dungeons** add their buildings. Valhelsia's deep spawner rooms have a sculk shrieker that can call a warden.
@@ -31,6 +31,6 @@ Tested with 42 popular mods on 1.21.1, among them Create, Farmer's Delight, Loot
 
 ## When you update the pack
 
-If mods add or remove ores, a new mine is built at the next start. Nobody has to do anything.
+If mods add or remove ores, a new mine is built at the next start by itself.
 
-To change ores, monsters and chests, see [Ores, monsters and loot](content.md).
+[Change ores, monsters and chests](content.md)
