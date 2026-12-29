@@ -12,7 +12,7 @@ template: home.html
 
 ### Do I lose my things at the reset?
 
-No. Everybody inside is brought to the surface with everything they carry. Your private storage stays too. Only what lies on the ground in the mine is gone.
+No. You are brought to the surface with everything you carry, and your private storage stays. Only what lies on the ground in the mine is gone.
 
 [The daily reset](play/reset.md)
 
@@ -21,7 +21,7 @@ No. Everybody inside is brought to the surface with everything they carry. Your 
 
 ### How do I get out?
 
-Type `/dawnmine leave`, from anywhere in the mine. You also find a lodestone in the camp and at every checkpoint. Right click it.
+Type `/dawnmine leave`, or right click the lodestone in the camp or at a checkpoint.
 
 [Your first trip](play/start.md)
 

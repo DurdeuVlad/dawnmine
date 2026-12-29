@@ -25,7 +25,7 @@ Each change is saved to the file at once.
 !!! warning "Forge 1.20.1 with a version older than 1.1.2"
     Stop the server before you edit the file by hand. Otherwise Forge can put every setting back to its default. Changes by command are safe in every version.
 
-The camp and the checkpoints are always safe. No setting allows fights or building there.
+No setting allows fights or building in the camp and at the checkpoints.
 
 ## Rules in the mine
 

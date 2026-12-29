@@ -16,7 +16,7 @@ Right click the lodestone that leads to the mine, if your server has one. If not
 /dawnmine enter
 ```
 
-You arrive in a mining camp under the ground. It is safe here. No monsters, no fights.
+You arrive in the mining camp. No monsters, no fights.
 
 {{ shot("12-camp", "The mining camp. The mod builds it for you.") }}
 
@@ -29,7 +29,7 @@ You arrive in a mining camp under the ground. It is safe here. No monsters, no f
 
 ## 3. Follow the lamps
 
-Walk through the Mine Gate. Lamps on the ground lead to the stairs down. Copper, coal and iron are in the walls on the way. You see the ore, so nobody digs tunnels here.
+Walk through the Mine Gate. Lamps lead to the stairs down. Copper, coal and iron are in the walls on the way.
 
 You can break ores and place torches and ladders. Everything else stays as it is, [unless your server allows more](../servers/pvp.md).
 
@@ -47,4 +47,4 @@ Each layer has better ore and harder monsters:
 4. [Nether Layer](../layers/nether-layer.md): quartz, ancient debris and the [Foreman](foreman.md)
 
 !!! note "Everybody is in the same mine"
-    There is one mine for the whole server. Ore that somebody else took is gone until the next morning, and a checkpoint that somebody found is open for you too.
+    Ore that somebody else took is gone until the next morning, and a checkpoint that somebody found is open for you too.

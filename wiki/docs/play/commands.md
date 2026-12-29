@@ -17,4 +17,4 @@ keywords: [command, list, help, enter, leave, status, progression]
 
 After a fight with another player, `leave` and `checkpoint` wait 10 seconds. The lodestones work at once.
 
-For owners and staff there are [more commands](../servers/commands.md).
+[Staff commands](../servers/commands.md)
